@@ -8,8 +8,18 @@ use super::remote::{Host, pipe};
 use anyhow::{Context, Result, bail};
 use std::{path::PathBuf, process::Command};
 
-/// The public repository, for a machine's first fetch.
-const REPO: &str = "https://github.com/AceVik/baylee.git";
+/// The public repository: a machine's first fetch, and what a push is held
+/// against (`review.rs`).
+pub const REPO: &str = "https://github.com/AceVik/baylee.git";
+/// Its name on GitHub.
+pub const SLUG: &str = "AceVik/baylee";
+/// Whose review a commit of anybody else needs.
+pub const OWNER: &str = "AceVik";
+/// What the owner's commits carry as author and committer.
+pub const ADDRESSES: [&str; 2] = ["15342335+AceVik@users.noreply.github.com", "mail@acevik.de"];
+/// First part of the branches that others may push to. GitHub's rules name the
+/// same ones and leave every other branch to the owner.
+pub const OTHERS: [&str; 2] = ["micronx", "dependabot"];
 
 /// This checkout.
 pub struct Local {
@@ -19,7 +29,10 @@ pub struct Local {
 impl Local {
     fn command(&self, args: &[&str]) -> Command {
         let mut git = Command::new("git");
-        git.arg("-C").arg(&self.root).args(args);
+        git.env("GIT_TERMINAL_PROMPT", "0")
+            .args(["--no-replace-objects", "-C"])
+            .arg(&self.root)
+            .args(args);
         git
     }
 
@@ -120,6 +133,17 @@ impl There<'_> {
         }
         Ok(())
     }
+}
+
+#[test]
+fn the_owner_and_the_repository_belong_together() {
+    assert_eq!(REPO, format!("https://github.com/{SLUG}.git"));
+    assert_eq!(SLUG.split_once('/').unwrap().0, OWNER);
+    let account = format!("+{OWNER}@users.noreply.github.com");
+    assert!(ADDRESSES.iter().any(|address| address.ends_with(&account)));
+    assert!(ADDRESSES.iter().all(|address| address.contains('@')));
+    let first = |name: &str| !name.contains('/') && name == name.to_lowercase();
+    assert!(OTHERS.iter().all(|name| first(name)));
 }
 
 #[cfg(all(test, unix))]

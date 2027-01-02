@@ -319,7 +319,7 @@ pub(super) fn standing(progress: &Progress, due: &Due) -> String {
         Due::Now => format!("{last}; due again"),
         Due::Later(next) => format!("{last}; next try {}", utc(*next)),
         Due::Stopped => format!("{last}; stopped until --retry"),
-        Due::Done => "handed over; android.yml adds the APK to the release".into(),
+        Due::Done => "handed over; android.yml publishes the APK".into(),
     }
 }
 

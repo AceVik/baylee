@@ -10,7 +10,7 @@
 
 For versions after 0.4.4 a Mac set up for the steps above, signing by hand
 included, can do them itself. `android-follow` looks every 15 minutes, while the owner is logged
-in, for the newest published release without an APK, and builds, signs,
+in, for the newest published version without an APK, and builds, signs,
 uploads and dispatches it. It is off until the owner sets it up, and the
 steps by hand stay as they are.
 
@@ -98,7 +98,7 @@ agent stops and posts one notification. A run that takes three hours is
 ended and counts as failed. What fails before an attempt is counted (`gh`
 signed out, no network, a signers file moved or open to others, an unreadable
 `v<version>.json`) is only in the log and is tried again every 15 minutes
-without end: after a release, look whether its APK came. Every attempt goes
+without end: after a release, look whether `android/v<version>` came. Every attempt goes
 on where the last one stopped: what is built is not built again, and a
 package in the draft is only dispatched. Try a stopped version again with
 
@@ -113,7 +113,7 @@ days) or the draft has another package than it took.
 **Agent and hand.** Stop the agent before working on a version by hand, with
 `--send` or with `--sign`: two builds of one commit differ. The draft takes
 one signed and one unsigned, the workflow prefers the signed, and once one
-of them is on the release the other cannot follow. To finish what it
+of them is published the other cannot follow. To finish what it
 built, build the two tools in a clean checkout of the tag as in step 1, run
 step 2 or `--sign` there with `--output
 ~/.local/share/baylee/mobile-release/agent`, then step 3. The agent

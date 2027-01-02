@@ -166,15 +166,17 @@ impl<'a> GitHub<'a> {
     }
 }
 
-/// The runs a VM may serve: this repository's pushes to main, its dispatches,
-/// which only someone with write access can start, and its releases, a `v*`
-/// tag only an admin can push (a tag run names the tag as its `head_branch`).
+/// The runs a VM may serve: this repository's pushes to main and its releases,
+/// a `v*` tag, which only the owner can push (a tag run names the tag as its
+/// `head_branch`), and what the owner dispatched: a collaborator's dispatch
+/// brings its own branch's workflow along.
 /// A pull request, a fork's above all, may name the label in its own YAML; it
 /// is left queued here, and the job guard in each VM refuses it as well.
 fn run_ids(answer: &Value, repo: &str) -> Result<Vec<u64>> {
     /// The one workflow a `v*` tag starts.
     const RELEASE_WORKFLOW: &str = ".github/workflows/release.yml";
 
+    let owner = crate::owner(repo);
     let runs = answer
         .get("workflow_runs")
         .and_then(Value::as_array)
@@ -193,7 +195,10 @@ fn run_ids(answer: &Value, repo: &str) -> Result<Vec<u64>> {
                         || (field("/path") == Some(RELEASE_WORKFLOW)
                             && field("/head_branch").is_some_and(|tag| tag.starts_with('v')))
                 }
-                Some("workflow_dispatch") => true,
+                // Who starts a run again is its triggering actor.
+                Some("workflow_dispatch") => ["/actor/login", "/triggering_actor/login"]
+                    .iter()
+                    .all(|who| field(who) == Some(owner)),
                 _ => false,
             };
         if trusted {
@@ -259,13 +264,20 @@ mod tests {
     }
 
     #[test]
-    fn only_main_pushes_release_tags_and_dispatches_of_this_repository_are_served() {
+    fn only_main_pushes_release_tags_and_the_owners_dispatches_are_served() {
         let repo = "AceVik/baylee";
         let ci = ".github/workflows/ci.yml";
         let release = ".github/workflows/release.yml";
         let run = |id: u64, event: &str, branch: &str, head: &str, path: &str| {
             json!({"id": id, "event": event, "head_branch": branch, "path": path,
-                   "head_repository": {"full_name": head}})
+                   "head_repository": {"full_name": head},
+                   "actor": {"login": "AceVik"}, "triggering_actor": {"login": "AceVik"}})
+        };
+        let started = |id: u64, by: &str, again_by: &str| {
+            let mut run = run(id, "workflow_dispatch", "main", repo, ci);
+            run["actor"]["login"] = json!(by);
+            run["triggering_actor"]["login"] = json!(again_by);
+            run
         };
         let answer = json!({"workflow_runs": [
             run(1, "push", "main", repo, ci),
@@ -281,6 +293,9 @@ mod tests {
             run(10, "push", "release-1", repo, release),
             run(11, "push", "v0.2.3-beta.o1", "someone/baylee", release),
             run(12, "pull_request", "v0.2.3-beta.o1", repo, release),
+            started(13, "collaborator", "collaborator"),
+            started(14, "AceVik", "collaborator"),
+            started(15, "collaborator", "AceVik"),
         ]});
         assert_eq!(run_ids(&answer, repo).unwrap(), [1, 2, 8]);
     }

@@ -1,9 +1,11 @@
 //! Which published release needs an APK, and how far its package has come.
 use super::stop;
 use anyhow::Result;
-use baylee_update::Version;
+use baylee_update::{Version, release};
 use serde_json::Value;
 
+/// The newest version after `after`, unless its APK is out: in the release of
+/// its own, or in the version's.
 pub(super) fn candidate(releases: &[Value], after: &Version) -> Option<Version> {
     let (version, row) = releases
         .iter()
@@ -17,9 +19,17 @@ pub(super) fn candidate(releases: &[Value], after: &Version) -> Option<Version> 
             .then_some((v, r))
         })
         .max_by_key(|(v, _)| baylee_update::version::build_number(v))?;
-    let apk = format!("Baylee-{version}-android-arm64-test.apk");
-    let assets = row["assets"].as_array()?;
-    (!assets.iter().any(|a| a["name"] == apk)).then_some(version)
+    let apk = release::apk_name(&version.to_string());
+    let own = release::android_tag(&version);
+    let has_it = |row: &Value| {
+        let assets = row["assets"].as_array();
+        assets.is_some_and(|assets| assets.iter().any(|a| a["name"] == apk.as_str()))
+    };
+    let out = has_it(row)
+        || releases
+            .iter()
+            .any(|row| row["draft"] == false && row["tag_name"] == own.as_str() && has_it(row));
+    (!out).then_some(version)
 }
 
 /// The two files of a commit's package, on this Mac and in the draft.
@@ -96,6 +106,23 @@ mod tests {
         );
         rows.push(json!({"tag_name":"v0.4.6-beta.o1","draft":false,"assets":[{"name":"Baylee-0.4.6-beta.o1-android-arm64-test.apk"}]}));
         assert_eq!(candidate(&rows, &after), None);
+
+        // A release of its own has the package once it is published with it.
+        rows.push(json!({"tag_name":"v0.6.1-beta.o1","draft":false,"assets":[]}));
+        let apk = json!([{"name":"Baylee-0.6.1-beta.o1-android-arm64-test.apk"}]);
+        for (tag, draft, assets, done) in [
+            ("android/v0.6.0-beta.o1", false, &apk, false),
+            ("android/v0.6.1-beta.o1", true, &apk, false),
+            ("android/v0.6.1-beta.o1", false, &json!([]), false),
+            ("android/v0.6.1-beta.o1", false, &apk, true),
+        ] {
+            rows.push(json!({"tag_name":tag,"draft":draft,"assets":assets}));
+            assert_eq!(
+                candidate(&rows, &after).is_none(),
+                done,
+                "{tag}, draft {draft}"
+            );
+        }
     }
 
     const PIN: &str = "ab";

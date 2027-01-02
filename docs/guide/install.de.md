@@ -97,8 +97,9 @@ bekommst du mit Baylee unter Windows, Linux oder auf dem Mac.
 2. Die App heißt **Baylee Test**. Eine neuere Version installiert sich
    darüber und behält deine Daten; Baylee sagt dir, wenn es eine gibt.
 
-Die Android-Version kommt etwas später zum Release als die
-Desktop-Versionen.
+Die Android-Version erscheint etwas später als die Desktop-Versionen. Unter
+[baylee.app/download](https://baylee.app/download?lang=de) findest du immer die
+neueste; auf GitHub hat sie ein eigenes Release, `android/v<version>`.
 
 ## Linux
 

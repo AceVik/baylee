@@ -47,7 +47,9 @@ every hour, and at once when a gateway names a newer version ("Expecting",
 below): no account, `User-Agent: Baylee/<version>`, the last
 `ETag` sent back, and after a `403`/`429` nothing until the limit's reset. Drafts are skipped; a stable
 build is offered stable releases only, a pre-release build both, ordered by
-semver precedence (`0.1.0-beta.10` after `beta.9`).
+semver precedence (`0.1.0-beta.10` after `beta.9`). A release whose tag is no
+version is passed over; an Android build also reads `android/v<version>`, where
+[its package](../mobile/package.md#updates-on-android) is.
 
 Start the first check in `update::native::begin` as soon as the settings
 store opens, before building the window, renderer or lobby. Log its start

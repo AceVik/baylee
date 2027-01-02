@@ -70,7 +70,7 @@ dich deshalb beim ersten Start. Die
 **[Installationsanleitung](docs/guide/install.de.md)** führt dich an der Warnung
 vorbei und erklärt, wie Baylee sich selbst aktualisiert und wie du einen
 Download prüfst. Die Android-Testversion erscheint etwas später als die anderen,
-deshalb hat nicht jedes Release eine. Eine kleine Version für den Browser, nur
+in einem eigenen Release (`android/v…`). Eine kleine Version für den Browser, nur
 mit freien Tischen, gibt es unter
 [gateway.baylee.app/play](https://gateway.baylee.app/play/).
 
@@ -288,8 +288,9 @@ viele Geräusche sind mit KI-Werkzeugen entstanden; [NOTICE](NOTICE) und
 ## Mitmachen
 
 Issues und Pull Requests sind willkommen, und auf
-[Discord](https://discord.gg/4pP3uAwgY) kannst du reden und Gegner finden. Bevor
-du mit Code anfängst, lies [AGENTS.md](AGENTS.md). Das ist die Karte der
+[Discord](https://discord.gg/4pP3uAwgY) kannst du reden und Gegner finden.
+[CONTRIBUTING.md](CONTRIBUTING.md) sagt, wie eine Änderung hineinkommt
+(englisch). Bevor du mit Code anfängst, lies [AGENTS.md](AGENTS.md). Das ist die Karte der
 Arbeitsregeln des Projekts, für Menschen und für Agenten, und nennt für jeden
 Bereich sein Dokument. Kurz gesagt:
 

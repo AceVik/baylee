@@ -67,8 +67,8 @@ The files are not code-signed, because signing costs money. Windows and macOS
 therefore warn you at the first start. The
 **[installation guide](docs/guide/install.md)** takes you past the warning,
 and explains how Baylee updates itself and how to check a download. The
-Android test version comes out a little later than the others, so not every
-release has one. A small version for the browser, with casual tables only, is at
+Android test version comes out a little later than the others, in a release of
+its own (`android/v…`). A small version for the browser, with casual tables only, is at
 [gateway.baylee.app/play](https://gateway.baylee.app/play/).
 
 ## What you can do
@@ -278,7 +278,8 @@ made with AI tools too; [NOTICE](NOTICE) and
 
 Issues and pull requests are welcome, and the
 [Discord](https://discord.gg/4pP3uAwgY) is the place to talk and to find
-opponents. Before you start on code, read [AGENTS.md](AGENTS.md). It is the
+opponents. [CONTRIBUTING.md](CONTRIBUTING.md) says how a change gets in. Before
+you start on code, read [AGENTS.md](AGENTS.md). It is the
 map of the project's working rules, for people and for agents, and names the
 document for each area. In short:
 

@@ -179,7 +179,7 @@ client replace itself; a build made anywhere else only checks and links.
 
 The Android package has a second signature inside it, by a key of its own in
 the environment `mobile-release`, which `android.yml` uses before it signs
-the file like every archive
+the file like every archive and publishes it as `android/v<version>`
 ([where that key is](../mobile.md#where-the-android-key-is)).
 
 `crates/baylee-update/tests/sign_script.rs` runs `release` against a test key,

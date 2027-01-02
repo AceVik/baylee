@@ -230,9 +230,9 @@ fn a_manifest_without_its_signature_or_archive_is_asked_for_again() {
     }
 }
 
-/// A release republished while the server fetches it (`gh release upload
-/// --clobber`, one file after the other): the old manifest is read, then
-/// the new signature and archive. They do not fit together, but the
+/// A release whose files are replaced while the server fetches it, one after
+/// the other, as GitHub lets only a release that is not immutable: the old
+/// manifest is read, then the new signature and archive. They do not fit together, but the
 /// manifest is another when asked again: not ready, not remembered, and the
 /// next run takes the new set. A set that stays as it was and still does
 /// not verify is refused (`a_package_signed_by_another_key_…`).
@@ -246,7 +246,7 @@ fn a_release_republished_while_it_is_fetched_is_asked_for_again() {
     assert_ne!(old.manifest, new.manifest);
     let release = release_dir(&server, TAG);
     std::fs::write(release.join(&old.names.manifest), &old.manifest).unwrap();
-    // Served once, then replaced by the new manifest: as `--clobber` does.
+    // Served once, then replaced by the new manifest.
     std::fs::write(
         release.join(format!("{}.next", new.names.manifest)),
         &new.manifest,

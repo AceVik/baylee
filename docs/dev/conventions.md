@@ -7,6 +7,7 @@ working in the repository.
 
 **In short.** Check the [repository map](../../AGENTS.md) before editing.
 Keep tests repeatable and follow the [legal guardrails](../legal.md).
+[CONTRIBUTING.md](../../CONTRIBUTING.md) says how somebody else's change gets in.
 Card work also follows [the card rules](../cards/cards.md).
 
 - **Agent test cleanup (owner, 19.10.2026):** whenever an agent starts a client

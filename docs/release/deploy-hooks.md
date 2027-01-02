@@ -413,10 +413,12 @@ changes, the log says it waits, and the next run asks again. The release
 `server/<tag>` is published whole (`gh release create` uploads to a
 draft), as soon as the package is signed: built at the version commit since
 0.4.2, it is signed minutes after the tag, whatever the client release is
-doing. A re-run takes the manifest away first and puts it back last.
+doing, and [not changed
+afterwards](../releasing/cut.md#a-published-release-stays-as-it-is).
 A signature or archive that does not fit the manifest is fetched against
-the manifest once more: gone or another, the release was being replaced
-while it was read, and that too is a wait, not a refusal.
+the manifest once more: gone or another, the release's files were being
+replaced while they were read (GitHub allows it where a release is not
+immutable), and that too is a wait, not a refusal.
 
 **Refused.** Anything else that does not verify (a set that stays as it
 was included) is logged once with its reason (`refusing the server package

@@ -3,10 +3,10 @@
 //! Android replaces an app only when its player installs the new package, so
 //! nothing is downloaded here. The same thread as a desktop's
 //! (`baylee_update::service`) asks GitHub at the same times and
-//! answers the newest release that has an Android package: that one is
-//! signed by hand and joins its release later than the rest
+//! answers the newest version that has an Android package: that one comes
+//! later than the rest, in a release of its own
 //! (`docs/mobile/package.md` §"The Android package of a release"), so a
-//! release without it is not offered. The card then leads to
+//! version without it is not offered. The card then leads to
 //! [`DOWNLOAD_PAGE`].
 
 use super::{Offered, Shown, UpdateNotice, UpdatePlugin, UpdatePrefs, UpdateRequest, Why};

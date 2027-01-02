@@ -15,6 +15,11 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 
+/// Whom `repo` (`owner/name`) belongs to.
+fn owner(repo: &str) -> &str {
+    repo.split_once('/').map_or(repo, |(owner, _)| owner)
+}
+
 /// The command's four modes.
 #[derive(Subcommand)]
 enum Mode {

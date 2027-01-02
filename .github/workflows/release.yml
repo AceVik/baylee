@@ -1,6 +1,8 @@
 # Publishes the desktop packages. The Android test package is no part of it and
-# holds no tag up: `android.yml` signs it and adds it to the published release
-# once it is built (docs/mobile.md §"The Android package of a release").
+# holds no tag up: `android.yml` signs it once it is built and publishes it as
+# a release of its own (docs/mobile.md §"The Android package of a release").
+# What is published here is never changed again: no step adds, replaces or
+# removes a file of a release that is out (docs/releasing/cut.md).
 #
 # A tag `v<version>` publishes; it must name the workspace version and a
 # commit `ci` passed on, or nothing is published. `workflow_dispatch` is the dry
@@ -582,7 +584,7 @@ jobs:
           **Intel Macs are no longer supported.** 0.4.3 was the last version with a build for them; it stays on the releases page and gets no updates. Baylee needs a Mac with Apple silicon (M1 or later).
 
           **Install:** macOS: open \`Baylee-$VERSION-aarch64.dmg\` and drag Baylee to Applications. Windows: run \`Baylee-Setup-$VERSION-x64.exe\` (or \`-arm64\`), which installs for your user only and asks for no administrator rights. Linux: \`Baylee-$VERSION-<arch>.AppImage\` (make it executable and start it) or \`baylee_${VERSION}_<arch>.deb\`.
-          Android: a test version for phones and tablets is added to this release once it is signed, under "Android test version" below.
+          Android: a test version for phones and tablets follows once it is signed, in a release of its own. https://baylee.app/download has it then.
           The archives (\`baylee-client-…\`) are the same game to unpack anywhere; \`README.txt\` in each has the first-start steps. An installed client updates itself from these archives.
           The x86-64 installers and archives use x86-64-v2. Older updaters can also fetch the same programs in the signed \`-v2\` archives.
           The desktop builds are not code-signed, so macOS and Windows warn on first start.
@@ -663,17 +665,18 @@ jobs:
 
   # Publishes the signed server package as soon as it is signed, while the
   # client rows may still be building: under a pre-release of its own,
-  # `server/<tag>` (docs/releasing.md §"The server package"), never "latest"
-  # and created at this commit, so the production server can stage the tag
-  # without a client release half filled. That tag is no version and not one
-  # plain segment: the client's updater and Central's download page and
+  # `server/<tag>` (docs/releasing.md §"The server package"), never "latest",
+  # so the production server can stage the tag without a client release half
+  # filled. The owner pushes that tag with the version's, at the same commit
+  # (docs/releasing/cut.md), and no workflow makes one. It is no version and
+  # not one plain segment: the client's updater and Central's download page and
   # changelog pass it by (`a_server_package_release_is_never_offered` in
   # baylee-update). `gh release create` uploads to a draft and publishes it
-  # whole. A re-run takes the manifest away first and puts it back last,
-  # after the archive and the signature, so a deploy that finds a manifest
-  # finds the files of that manifest (and one that sees them change asks
-  # again, `docs/release/deploy-hooks.md` §"Release packages"). The write
-  # token, and nothing that compiles or was compiled here.
+  # whole, so a deploy that finds a manifest finds the files of that
+  # manifest. A published release is never changed: a re-run compares its
+  # files with the ones there and fails when they differ. The draft it may
+  # find is what a run left that broke off. The write token, and nothing that
+  # compiles or was compiled here.
   publish-server:
     needs: [version, server-package, server-sign, central]
     if: needs.central.result == 'success' && github.ref_type == 'tag' && needs.version.outputs.server-package == 'on'
@@ -704,18 +707,21 @@ jobs:
             [ -s "$file" ] || { echo "::error::$file is missing"; exit 1; }
           done
           release="server/$GITHUB_REF_NAME"
-          if gh release view "$release" >/dev/null 2>&1; then
-            # A deploy that finds no manifest waits for it: it goes first and
-            # comes back last, so no deploy reads it beside files of another.
-            gh release delete-asset "$release" "$stem.manifest.json" --yes 2>/dev/null || true
-            for file in "${files[@]}"; do
-              gh release upload "$release" "$file" --clobber
-            done
-          else
-            gh release create "$release" "${files[@]}" --target "$GITHUB_SHA" --prerelease --latest=false \
+          commit=$(gh api "repos/$GH_REPO/commits/refs/tags/$release" --jq .sha) || commit=
+          [ -n "$commit" ] || { echo "::error::there is no tag $release: push it at the commit of $GITHUB_REF_NAME (docs/releasing/cut.md), then run this job again"; exit 1; }
+          [ "$commit" = "$GITHUB_SHA" ] || { echo "::error::the tag $release names $commit, and $GITHUB_REF_NAME names $GITHUB_SHA: put it on the same commit (docs/releasing/cut.md), then run this job again"; exit 1; }
+          draft=$(gh release view "$release" --json isDraft --jq .isDraft 2>/dev/null || true)
+          if [ "$draft" = true ]; then gh release delete "$release" --yes; fi
+          if [ "$draft" != false ]; then
+            gh release create "$release" "${files[@]}" --verify-tag --prerelease --latest=false \
               --title "Baylee server $VERSION" \
               --notes "The production server's programs for $GITHUB_REF_NAME, with a signed manifest (docs/releasing.md, \"The server package\"). Not a client release: players install from $GITHUB_REF_NAME."
+            exit 0
           fi
+          for file in "${files[@]}"; do
+            gh release download "$release" --pattern "${file#server/}" --dir arrived
+            cmp "$file" "arrived/${file#server/}" || { echo "::error::$release has another ${file#server/}, and a published release stays as it is: publish the next version"; exit 1; }
+          done
 
   # The gateway's container image, for an operator with nothing but Docker
   # (`deploy/gateway/compose.yaml`; docs/releasing.md §"The gateway image"):

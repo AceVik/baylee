@@ -8,7 +8,7 @@ use super::{
     remote::{Host, pipe},
     status::{self, Outcome},
 };
-use crate::run;
+use crate::{review, run};
 mod desktop;
 mod publish;
 use anyhow::{Context, Result, bail};
@@ -182,6 +182,7 @@ pub fn key(hosts: &Hosts) -> Result<i32> {
         root: run::enter_root()?,
     };
     let head = head(&local)?;
+    review::check(&local, &head)?;
     let builder = Builder::of(hosts)?;
     There {
         host: builder.host,
@@ -205,8 +206,9 @@ pub fn push(hosts: &Hosts, options: &Push) -> Result<i32> {
         root: run::enter_root()?,
     };
     let head = head(&local)?;
-    let builder = Builder::of(hosts)?;
     let mut steps = Steps::default();
+    steps.run("whose commits these are", || review::check(&local, &head))?;
+    let builder = Builder::of(hosts)?;
     let ended = steps_of_a_push(hosts, &builder, &local, &head, options, &mut steps);
     steps
         .0

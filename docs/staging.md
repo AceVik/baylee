@@ -9,7 +9,8 @@ machine.
 **In short.** `cargo dev staging push` builds the committed `HEAD` on one
 machine, signs it, and deploys it on another that is set up like a live
 server. Add `--client` for the desktop packages or use `--client-only` for
-those alone. A live installation refuses staging signatures.
+those alone. A live installation refuses staging signatures. A commit of
+anybody but the owner needs the owner's approval on GitHub first.
 
 ## The two machines
 
@@ -71,15 +72,17 @@ cargo dev staging key            # the staging key's public half
 `push` takes commits only. It says so when there are uncommitted changes. The
 commit needs no tag and does not have to be on GitHub. The steps are:
 
-1. Both machines get the commits they lack.
-2. The builder checks the commit out and builds every program of the
+1. It looks [whose commits these are](#whose-commits-go) and stops if one
+   needs a review.
+2. Both machines get the commits they lack.
+3. The builder checks the commit out and builds every program of the
    [server package](releasing/server.md): the same packages and features as a
    release, in the cargo profile `quick`. That is no link-time optimisation,
    no profiles, 64 codegen units, and an incremental build.
-3. It packs the programs and signs the package.
-4. The package goes to the staging machine, and `baylee-deploy stage <commit>
+4. It packs the programs and signs the package.
+5. The package goes to the staging machine, and `baylee-deploy stage <commit>
    --from <dir>` takes it from there.
-5. `push` waits until `/info` names the commit. If a game is still running,
+6. `push` waits until `/info` names the commit. If a game is still running,
    it says what the deploy waits for, and the machine's timer finishes it.
 
 At the end it prints the seconds of every step. With a warm target folder a
@@ -92,6 +95,42 @@ ends with an error. What ran there before goes on running.
 
 One build runs at a time. A second push waits for the first. If a third one
 comes meanwhile, the second gives up and the third is built.
+
+## Whose commits go
+
+`push` and `key` run what they send, so they send only the owner's commits
+and those of others that the owner approved. They look at every commit of
+`HEAD` that is not on GitHub's `main`. What is on `main` had its review there.
+`cargo dev land` asks the same before its gates and again before it pushes, and
+`cargo dev review` gives the answer and does nothing else.
+
+A commit is somebody else's when one of these holds:
+
+- Its author or committer has another address than the owner's.
+- It lies in a branch others may push to (`micronx/…`, `dependabot/…`), or
+  makes the same change as a commit there. A name is easily typed, so it
+  does not help that the commit carries the owner's.
+- Somebody else opened the pull request whose head it is.
+
+Such a commit goes only if it belongs to a pull request whose last verdict by
+the owner is an approval, given for the commit that is the pull request's
+head now. A comment is no verdict. When the author pushes again, the approval
+no longer counts. A merge or squash that GitHub made of an approved pull
+request counts as part of it.
+
+Otherwise the command stops before it builds or sends anything. It lists the
+commits with their author, title and pull request. Approve the newest state
+on GitHub and try again. A commit that was rebased or cherry-picked is not
+the approved one: merge the approved branch as it is, or wait until it is on
+`main`. No option skips this. If GitHub does not answer, nothing goes.
+
+The owner's own commits cost one look at GitHub's branches over git, about
+half a second, and no request to its API. Commits that other programs make
+under an address of their own count as somebody else's.
+
+The names are in `crates/baylee-dev/src/staging/commits.rs`: the owner's login
+and addresses, and the first part of the branches others may use. Whoever gets
+write access is added there and in GitHub's branch rules.
 
 ## Desktop packages
 

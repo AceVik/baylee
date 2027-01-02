@@ -126,10 +126,13 @@ wiring.
 
 **Publishing.** `publish-server` runs as soon as `server-sign` has and the live
 Central is new enough ([Central first](cut.md#central-first)), whatever
-the client rows are doing, and creates `server/<tag>` with the three files
-(`gh release create` uploads to a draft and then publishes it whole); a
-re-run takes the manifest away first and puts it back last, so a
-deploy that finds the manifest finds the others. The client release does not
+the client rows are doing, and makes the release `server/<tag>` with the three
+files, on the tag the owner [pushed with the version's](cut.md#cutting-one)
+(`gh release create` uploads to a draft and then publishes it whole), so a
+deploy that finds the manifest finds the others. A re-run clears away a draft
+that broke off, and only compares a release that is out: other files there
+stop it, and the next version follows
+([why](cut.md#a-published-release-stays-as-it-is)). The client release does not
 wait for it, and a server package that failed holds no client back: the
 server then waits for it, or builds the tag itself by hand.
 
@@ -385,12 +388,9 @@ build directory for every job, signing only on GitHub's image in a tag-only
 environment, and on the server the pinned key, the commit the manifest must
 name and every digest. With `release-signers` set up, that commit comes from
 a tag the owner signed, so a stolen server key alone cannot make the server
-take anything but a signed tag's commit. The `server/v*` tags of the
-packages' own releases fall outside the admin-only rule for `refs/tags/v*`:
-anyone with write access could make, move or delete such a release. That
-can hold a deploy back (a package that does not verify is refused, one that
-is missing is waited for), never slip one in; extending the ruleset to
-`refs/tags/server/*` is the owner's call, and the workflow's token then
-needs leave to create them. Building here again is one line
+take anything but a signed tag's commit. The `server/v*` tags are the owner's
+like [every other](../releasing.md#who-may-change-what). A release that should
+not be there can hold a deploy back (a package that does not verify is refused,
+one that is missing is waited for), never slip one in. Building here again is one line
 (`BAYLEE_DEPLOY_FROM=source`) or one flag (`--from-source`); the server keeps
 its build toolchain for it (`docs/releasing.md` §"What the server builds with").

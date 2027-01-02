@@ -66,8 +66,8 @@ const NOBODY_LISTENS: &str = "stopped: nobody is waiting for it any more";
 pub enum Outcome {
     /// No release is newer than this build.
     UpToDate,
-    /// A newer release exists, and this platform's package has not joined it
-    /// yet: nothing to offer, and a reason to look again soon.
+    /// A newer release exists, and this platform's package is not out yet:
+    /// nothing to offer, and a reason to look again soon.
     Preparing {
         /// Its version.
         version: String,

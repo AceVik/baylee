@@ -8,17 +8,24 @@
 
 ## The Android package of a release
 
-A release can carry an Android package, a
+A version can have an Android package, a
 test version for 64-bit ARM and Android 8 or later:
 `Baylee-<version>-android-arm64-test.apk`, with its `.sha256` and its
 `.sig` (the Ed25519 signature every archive of a release has,
 `docs/releasing.md` §"Signing"). iOS is not released and nothing here asks
 for it.
 
+**It has a release of its own**, `android/v<version>`, on the tag that is
+[pushed with the version's](../releasing/cut.md#cutting-one): a pre-release that GitHub never calls the latest. Up to 0.6.0 the
+package is in the version's release itself, and everything that looks for one
+(`baylee_update::release::newest`, the website, the agent) finds it in
+either place.
+
 **It holds no release up.** The package is built on the owner's Mac, where
 the training runs, so it may come hours after the tag. A tag neither builds
-nor waits for it nor mentions a missing one; the workflow `android.yml`
-signs it and adds it to the published release, from the same commit,
+nor waits for it nor mentions a missing one, and the version's release [is not
+changed](../releasing/cut.md#a-published-release-stays-as-it-is) for it; the
+workflow `android.yml` signs the package and publishes it
 whenever it is there. Nobody types a password: the key
 is in GitHub's environment `mobile-release`
 ([what that protects](#where-the-android-key-is)). Three steps, at the
@@ -67,7 +74,7 @@ release commit in a clean checkout, on the Mac:
    `gh` has to be signed in as the repository's owner, because the workflow
    signs no package that anybody else uploaded. `--send --check` only looks
    whether the package is there and is what its record says.
-3. **Add it to the release**, once the tag's release is published:
+3. **Publish it**, once the tag's release is out:
 
    ```text
    gh workflow run android.yml --repo AceVik/baylee --ref v<version>
@@ -80,10 +87,11 @@ release commit in a clean checkout, on the Mac:
    signature, and that it is signed with the one certificate Baylee's
    packages have. Then it signs the APK with the update key, once the
    signer has checked its version and commit
-   ([releasing](../releasing.md#signing)), uploads the
-   three files, downloads them again, compares them and adds the section
-   "Android test version" to the release's notes. Started again after a
-   failure it goes on where it stopped; it never replaces a file. (Signing
+   ([releasing](../releasing.md#signing)), makes the release on the tag
+   `android/v<version>`, which has to name the same commit, with the three files and the notes at once, downloads
+   them again and compares them. It can be started again after a failure: a
+   draft that a broken-off run left is made anew, and a release that is out is
+   only compared. (Signing
    the same package again on the same image makes the same bytes, so a second
    run meets its own files. If it ever does not, it stops and says that the
    release has another file.) Then install the published file on a real phone,
@@ -240,8 +248,15 @@ how much memory the game takes and waits for *Start anyway*
 
 Android lets nobody but the player replace an app, so the client downloads
 nothing. It asks GitHub like a desktop, sooner when its gateway is newer
-(`docs/client/update.md` §"Updating"), waits like one for a release whose
-Android package comes later, and offers the newest release **that has an
-Android package**, with a button to `https://baylee.app/download`. A server
+(`docs/client/update.md` §"Updating"), waits like one for a version whose
+Android package comes later, and offers the newest version **that has an
+Android package**, with a button to `https://baylee.app/download`. What it
+says of the version comes from the version's own release. It reads
+`android/v<version>` only where our workflow or the owner published it. A
+client up to 0.6.0 knows only the packages in a version's release. 0.6.0 says
+for a day that a newer version is being prepared and then leads to the same
+page, where the package is. An older one goes on hearing of 0.6.0, the last
+version with the package in its own release, while that is among the ten newest
+releases, and the page then has the newest. A server
 that refuses the client as too old gets the same answer: the text names
 that page instead of claiming that the client updates itself.

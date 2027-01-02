@@ -21,6 +21,10 @@ Changing the embedded offline images requires a client release.
 
 [Choose a version the updater will offer](releasing/cut.md#version-numbers).
 
+### A published release stays as it is
+
+[What may not change, and what follows a fault](releasing/cut.md#a-published-release-stays-as-it-is).
+
 ### The fallback build
 
 [Keep older x86 clients able to update](releasing/cut.md#the-fallback-build).
@@ -33,6 +37,24 @@ Changing the embedded offline images requires a client release.
 ### Central first
 
 [Check the deployed protocol before tagging](releasing/cut.md#central-first).
+
+## Who may change what
+
+The owner reviews and merges everything that reaches `main`
+(`.github/CODEOWNERS`). On GitHub, in this repository and in Baylee Central:
+
+- `main` and `staging/**` are updated by the owner alone, and a pull request
+  of somebody else needs the owner's approval of its last push
+  (`cargo dev review` says whether `HEAD` holds a commit without it, and
+  `cargo dev land` and `cargo dev staging` stop there);
+- a collaborator pushes branches under their own name, `<login>/<topic>`
+  ([how to contribute](../CONTRIBUTING.md));
+- every tag is the owner's: nobody else makes, moves or deletes one, and no
+  workflow makes one
+  ([the tags of a version](releasing/cut.md#cutting-one));
+- here only the owner starts a workflow, in Central anything but the checks;
+- our own build machines take only `main`, `v*` tags and the owner's
+  dispatches ([runners](releasing/runners.md#release-trust)).
 
 ## CI
 

@@ -21,7 +21,8 @@ commit on a machine that runs the target.
 - Require approval for all external contributors. Review the workflow
   as well as the code. A label alone cannot restrict the source of a job.
   Keep job-start hooks independent of the checkout. Refuse work outside
-  the approved repository, refs and events before the first step.
+  the approved repository, refs and events before the first step, and a
+  dispatch by anybody but the repository's owner.
 - Treat every runner in the source run as trusted for the release.
   Checking the runner for each leg proves where the leg ran. Artifact
   names belong to the run, so that check cannot prove which job uploaded

@@ -140,7 +140,7 @@ pub(in crate::release) fn send(directory: &Path) -> Result<()> {
 fn said(kind: &str) {
     println!(
         "Done: the {kind} Android package of Baylee {VERSION} is in the private draft {DRAFT}.\n\
-         Nothing is published yet. Once release v{VERSION} is out, this adds it:\n\n\
+         Nothing is published yet. Once release v{VERSION} is out, this publishes it:\n\n\
          gh workflow run android.yml --repo {REPOSITORY} --ref v{VERSION}"
     );
 }
@@ -197,7 +197,8 @@ pub(in crate::release) fn preflight() -> Result<()> {
     }
     println!(
         "Verified the version commit's release run {run} for {sha} ({VERSION}). The Android \
-         package is added after the tag (android.yml) and holds nothing up."
+         package comes after the tag (android.yml) and holds nothing up. Push the version's \
+         three tags together (docs/releasing/cut.md)."
     );
     Ok(())
 }

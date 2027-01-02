@@ -1,8 +1,9 @@
-# Signs the Android test package and adds it to a release that is already out
-# (docs/mobile.md §"The Android package of a release"). A tag neither waits
-# for it nor builds it: whenever the unsigned package lies in the private
+# Signs the Android test package of a version that is out and publishes it as a
+# release of its own, `android/v<version>` (docs/mobile.md §"The Android
+# package of a release"). A tag neither waits for it nor builds it, and its
+# release is not touched: whenever the unsigned package lies in the private
 # draft `client-profiles` (`baylee-dev mobile-release android --send` puts it
-# there), one command at the tag does the rest:
+# there), one command at the version's tag does the rest:
 #
 #     gh workflow run android.yml --ref v<version>
 #
@@ -13,14 +14,15 @@
 # has it signed in a job that runs nothing of ours (`android-sign`), checks
 # that the result is that package and is signed with the certificate this
 # repository names (`CERTIFICATE`, crates/baylee-tools/src/release/mobile.rs),
-# publishes it as `Baylee-<version>-android-arm64-test.apk` with its `.sha256`
-# and `.sig` (the Ed25519 signature every archive has), checks the uploaded
-# bytes, and adds a section to the release's notes. A package the owner signed
-# by hand (`--sign`) and put in the draft is taken as it is, and the Android
-# key is not touched. It can be started again after a failure: what is there
-# already must be the same file, which signing the same package again makes,
-# and nothing is ever replaced. A package that turns out bad is followed by
-# the next version, because phones compare version codes.
+# and publishes `Baylee-<version>-android-arm64-test.apk` with its `.sha256`
+# and `.sig` (the Ed25519 signature every archive has) and the notes, all at
+# once, on the tag the owner pushed with the version's (docs/releasing/cut.md).
+# A package the owner signed by hand (`--sign`) and put in the draft is
+# taken as it is, and the Android key is not touched. It can be started again
+# after a failure: what is published already must be the same files, which
+# signing the same package again makes, and a published release is never
+# changed. A package that turns out bad is followed by the next version,
+# because phones compare version codes.
 #
 # No `run:` here holds an expression: what an input or a job passes on
 # reaches a script as a variable, never as its text.
@@ -260,26 +262,30 @@ jobs:
         with:
           name: android-signature
           path: out
-      # The checksum and the signature go first: a client that finds the APK
-      # finds them too. A file already there, from a run that broke off, must
-      # be the same one (Ed25519 signs the same bytes the same way).
-      - name: Add the package to the release and check what arrived
+      # One command with every file: it uploads to a draft and publishes that
+      # whole, so a client that finds the release finds its package, and
+      # nothing is added to a release that is out. A draft is what a run left
+      # that broke off. Never "latest", which is a version's own release.
+      - name: Publish the package and check what arrived
         run: |
           apk="Baylee-${GITHUB_REF_NAME#v}-android-arm64-test.apk"
-          for file in "$apk.sha256" "$apk.sig" "$apk"; do
+          files=("$apk" "$apk.sha256" "$apk.sig")
+          for file in "${files[@]}"; do
             [ -s "out/$file" ] || { echo "::error::$file is missing"; exit 1; }
           done
-          gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' > there.txt
-          for file in "$apk.sha256" "$apk.sig" "$apk"; do
-            grep -qxF "$file" there.txt || gh release upload "$GITHUB_REF_NAME" "out/$file"
-            gh release download "$GITHUB_REF_NAME" --pattern "$file" --dir arrived
-            cmp "out/$file" "arrived/$file" || { echo "::error::the release's $file is another file"; exit 1; }
+          [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = false ] || { echo "::error::the release $GITHUB_REF_NAME is not out yet"; exit 1; }
+          release="android/$GITHUB_REF_NAME"
+          commit=$(gh api "repos/$GH_REPO/commits/refs/tags/$release" --jq .sha) || commit=
+          [ -n "$commit" ] || { echo "::error::there is no tag $release: push it at the commit of $GITHUB_REF_NAME (docs/releasing/cut.md), then run this job again"; exit 1; }
+          [ "$commit" = "$GITHUB_SHA" ] || { echo "::error::the tag $release names $commit, and $GITHUB_REF_NAME names $GITHUB_SHA: put it on the same commit (docs/releasing/cut.md), then run this job again"; exit 1; }
+          draft=$(gh release view "$release" --json isDraft --jq .isDraft 2>/dev/null || true)
+          if [ "$draft" = true ]; then gh release delete "$release" --yes; fi
+          if [ "$draft" != false ]; then
+            gh release create "$release" "${files[@]/#/out/}" --verify-tag --prerelease --latest=false \
+              --title "Baylee ${GITHUB_REF_NAME#v} for Android (test version)" --notes-file android-notes.md
+          fi
+          for file in "${files[@]}"; do
+            gh release download "$release" --pattern "$file" --dir arrived
+            cmp "out/$file" "arrived/$file" || { echo "::error::$release has another $file, and a published release stays as it is: publish the next version"; exit 1; }
           done
           cd arrived && sha256sum --check "$apk.sha256"
-      - name: Add the section to the release notes
-        run: |
-          gh release view "$GITHUB_REF_NAME" --json body --jq .body > notes.md
-          if grep -q '^## Android test version' notes.md; then exit 0; fi
-          printf '\n' >> notes.md
-          cat android-notes.md >> notes.md
-          gh release edit "$GITHUB_REF_NAME" --notes-file notes.md

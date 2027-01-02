@@ -15,8 +15,8 @@ use ureq::http::{StatusCode, Uri};
 /// Where the packages are published.
 const FILES: &str = "https://github.com/AceVik/baylee/releases/download";
 /// Where the releases are listed. More than the ten the client asks for:
-/// a release's server package is an entry of its own, and so is a revision of
-/// the media.
+/// a version's server package and its Android package are entries of their
+/// own.
 const RELEASES: &str = "https://api.github.com/repos/AceVik/baylee/releases?per_page=30";
 /// Where GitHub sends a download on to.
 const HOSTS: &[&str] = &[

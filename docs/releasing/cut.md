@@ -113,15 +113,48 @@ the gate nor CI runs it, and no release goes out while it fails.
    promotion still requires all server jobs. Run
    `cargo tools release preflight` from that commit: it makes the tag's
    check of the run (and, with the server switch on, of the server
-   package's). The Android package is not among them: it joins the
-   published release later ([its steps](../mobile.md#the-android-package-of-a-release)).
+   package's). The Android package is not among them: it comes later, in a
+   release of its own ([its steps](../mobile.md#the-android-package-of-a-release)).
    A tag also triggers the live deploy watcher, so resolve
    any failures first.
-4. Tag the checked commit with `v<version>` and push that exact tag.
-   Use an annotated tag. When the [Android agent](../mobile.md#optional-let-the-release-mac-do-it)
+4. Tag the checked commit three times and push the three tags together:
+
+   ```text
+   git tag -a v<version> -m "Baylee <version>" <commit>
+   git tag server/v<version> "v<version>^{}"
+   git tag android/v<version> "v<version>^{}"
+   git push --atomic origin tag v<version> tag server/v<version> tag android/v<version>
+   ```
+
+   Each release is made on its own tag, and a job whose tag is missing or names
+   another commit stops and says so: push it, then run that job again. Only
+   `v<version>` starts a workflow. Push no fourth tag with them, because
+   GitHub starts nothing for more than three at once.
+
+   `v<version>` is an annotated tag. When the [Android agent](../mobile.md#optional-let-the-release-mac-do-it)
    is enabled, sign it with an allowed SSH key (`git tag -s` with
    `gpg.format=ssh`). Use the subject `chore(release): <version>` for the
    version commit so that both CI and the agent recognize it.
+
+### A published release stays as it is
+
+A release is made by one command with all its files: it uploads to a draft and
+publishes that. From then on no step adds, replaces or removes a file, as
+GitHub demands of an
+[immutable release](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases),
+whose tag cannot move either. Whatever comes later has a release of its own: the
+server package is `server/v<version>`, the Android package
+`android/v<version>`, each on a tag the owner pushed with the version's. Both
+are pre-releases that GitHub never calls the latest, and neither tag is a
+version, so an updater for the desktop or a gateway passes them by.
+
+A job that runs again compares its files with those that are out, and fails
+when they differ. A fault in something published is answered by the next
+version. Title and notes may still be corrected by hand. Do not delete a
+release: the name of an immutable release's tag cannot be used again. The draft
+`client-profiles` is never published, so its files may be replaced.
+
+`crates/baylee-ops/tests/release_workflow.rs` holds the workflows to this.
 
 ### Central first
 

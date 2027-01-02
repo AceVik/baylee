@@ -22,6 +22,7 @@ mod land;
 mod mobile;
 mod mobile_release;
 mod reach;
+mod review;
 mod run;
 mod secret;
 mod shipping;
@@ -75,6 +76,9 @@ enum Task {
         #[arg(long, hide = true)]
         locked: bool,
     },
+    /// Says whether HEAD holds commits of somebody else that the owner has not
+    /// approved on GitHub, as `land` and `staging` ask before they begin.
+    Review,
     /// Classifies changed paths read from stdin for `ci.yml` (`key=true|false`).
     CiChanges,
     /// The workspace's own crates CI keeps from one main run to the next
@@ -390,6 +394,7 @@ fn main() -> ExitCode {
                 which,
             } => gate_task(gate::Scope::asked(workspace, all), which),
             Task::Land { check, locked } => ("land", land::run(check, locked)),
+            Task::Review => ("review", review::here()),
             Task::CiChanges => ("ci-changes", changes::run()),
             Task::CiCache {
                 which: CiCache::Prepare { name },
