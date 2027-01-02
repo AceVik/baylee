@@ -102,12 +102,12 @@ struct Side {
 fn side(tag: u32, pitch: f32) -> Side {
     let played = Arc::<Mutex<Vec<f32>>>::default();
     let kept = played.clone();
-    let phone = Phone::new(tag, &[Coding::H264], move || Made {
+    let sound = move || Made {
         pitch,
         played: kept,
         over: None,
-    })
-    .unwrap();
+    };
+    let phone = Phone::new(tag, &[Coding::H264], sound, || {}).unwrap();
     phone.order(Order::Treat(Treatment {
         echo: false,
         noise: Strength::Limited(0.0),
@@ -162,19 +162,23 @@ fn carry(
     false
 }
 
-/// How much of a sound is this tone. It is looked at piece by piece, as the
-/// ear may stretch the sound a little.
-fn tone(sound: &[f32], pitch: f32) -> f32 {
+/// How much of a sound is the voice with this pitch: its five tones, of which
+/// the lowest alone holds two thirds. The sound is looked at piece by piece, as
+/// the ear may stretch it a little.
+fn voice(sound: &[f32], pitch: f32) -> f32 {
     let (mut found, mut all) = (0.0, 1e-9);
     for piece in sound.chunks(4800) {
-        let (mut a, mut b) = (0.0, 0.0);
-        for (at, sample) in piece.iter().enumerate() {
-            let (sin, cos) = (at as f32 / RATE as f32 * pitch * TAU).sin_cos();
-            a += sample * sin;
-            b += sample * cos;
-            all += sample * sample;
+        all += piece.iter().map(|sample| sample * sample).sum::<f32>();
+        for tone in 1..6u8 {
+            let (mut a, mut b) = (0.0, 0.0);
+            for (at, sample) in piece.iter().enumerate() {
+                let turns = at as f32 / RATE as f32 * pitch * f32::from(tone);
+                let (sin, cos) = (turns * TAU).sin_cos();
+                a += sample * sin;
+                b += sample * cos;
+            }
+            found += (a * a + b * b) * 2.0 / piece.len() as f32;
         }
-        found += (a * a + b * b) * 2.0 / piece.len() as f32;
     }
     found / all
 }
@@ -200,7 +204,7 @@ fn talk(sides: &mut [Side; 2], relay: Option<&relay::Made>) {
     carry(sides, relay, Duration::from_secs(3), |_| false);
     for (own, other) in [(0, 240.0), (1, 180.0)] {
         let played = sides[own].played.lock().unwrap();
-        let found = tone(&played[played.len() - RATE as usize..], other);
+        let found = voice(&played[played.len() - RATE as usize..], other);
         assert!(found > 0.5, "{own} hears {found} of the other");
         drop(played);
         let look = sides[own].phone.look();
@@ -283,4 +287,24 @@ fn a_phone_that_is_put_away_says_so() {
         }
     }
     assert!(called.over.is_some());
+}
+
+#[test]
+fn the_settings_hear_the_microphone_without_a_call() {
+    let side = side(1, 180.0);
+    let hears = |want: bool| {
+        let until = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < until {
+            if (side.phone.look().level.own > 0.2) == want {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        false
+    };
+    side.phone.order(Order::Listen(true));
+    assert!(hears(true));
+    assert!(side.phone.look().with.is_none());
+    side.phone.order(Order::Listen(false));
+    assert!(hears(false));
 }

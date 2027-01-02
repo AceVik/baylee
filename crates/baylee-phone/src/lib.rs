@@ -17,5 +17,10 @@ pub mod tape;
 #[cfg(test)]
 mod tests;
 
+pub use baylee_audio::denoise::Strength;
+pub use baylee_call::ring::{Device, End, Stage};
+pub use baylee_call::talk::State;
+pub use baylee_call::voice::Treatment;
+pub use baylee_call::wire::Coding;
 pub use desk::{Look, News, Order, Phone};
 pub use net::{Closed, Dig, Tunnel};

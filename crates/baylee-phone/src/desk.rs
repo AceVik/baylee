@@ -65,6 +65,9 @@ pub enum Order {
     Treat(Treatment),
     /// The devices, at once.
     Use(Wish),
+    /// Opens the microphone also without a call, so that [`Look::level`] shows
+    /// what it hears. Nothing is kept of it or sent.
+    Listen(bool),
     /// Whether the other side may see the own addresses, from the next call
     /// on. If not, the call goes through the server.
     Direct(bool),
@@ -156,7 +159,8 @@ pub struct Phone {
 
 impl Phone {
     /// For the account with this tag, with pictures in these codings. `sound`
-    /// is asked on a thread of its own.
+    /// is asked on a thread of its own. `wake` is called whenever there is
+    /// news, on the call's own thread, so it must not wait.
     ///
     /// # Errors
     ///
@@ -165,6 +169,7 @@ impl Phone {
         tag: u32,
         codings: &[Coding],
         sound: impl FnOnce() -> S + Send + 'static,
+        wake: impl Fn() + Send + 'static,
     ) -> io::Result<Self> {
         let (words, to_desk) = mpsc::channel();
         let (tell, news) = mpsc::channel();
@@ -188,6 +193,8 @@ impl Phone {
                     net,
                     booth: Booth::default(),
                     wish: Wish::default(),
+                    talks: false,
+                    listens: false,
                     on: false,
                     punctual: None,
                     wait: now,
@@ -195,6 +202,7 @@ impl Phone {
                     shows: now,
                     errands,
                     tell,
+                    wake: Box::new(wake),
                     look: seen,
                 }
                 .run(&to_desk);
@@ -253,6 +261,10 @@ struct Desk {
     net: Net,
     booth: Booth,
     wish: Wish,
+    /// A call that was taken needs the devices.
+    talks: bool,
+    /// The settings do.
+    listens: bool,
     /// The devices are on, or on their way.
     on: bool,
     punctual: Option<Punctual>,
@@ -262,6 +274,7 @@ struct Desk {
     shows: Instant,
     errands: Sender<Errand>,
     tell: Sender<News>,
+    wake: Box<dyn Fn() + Send>,
     look: Arc<Mutex<Look>>,
 }
 
@@ -321,7 +334,7 @@ impl Desk {
                 }
             }
             Word::Devices(devices) if self.on => self.booth.set(devices),
-            Word::Addresses(all) if self.on => {
+            Word::Addresses(all) if self.talks => {
                 let changed = self.net.renew(now, &all);
                 if changed.gone {
                     self.talk.moved(now);
@@ -341,7 +354,7 @@ impl Desk {
             Order::Ring { id, devices, film } => {
                 if !self.talk.ring(now, id, devices, film) {
                     // The game believes that it rings.
-                    let _ = self.tell.send(News::Stage(None));
+                    self.tell(News::Stage(None));
                 }
             }
             Order::Take => {
@@ -358,6 +371,10 @@ impl Desk {
                     let first = self.talk.with().is_some_and(|with| self.tag < with);
                     self.net.relay(now, place, dig, first);
                 }
+            }
+            Order::Listen(listens) => {
+                self.listens = listens;
+                self.turn(now);
             }
             Order::Use(wish) => {
                 self.wish = wish;
@@ -395,10 +412,18 @@ impl Desk {
                 }
                 Deed::Ringing { tag, film } => News::Ringing { tag, film },
                 Deed::Reached => News::Reached,
+                // Nobody here shows pictures yet.
+                Deed::Film(_) | Deed::Fresh => continue,
                 Deed::Over(end) => News::Over(end),
                 Deed::Missed { tag, film } => News::Missed { tag, film },
             };
-            let _ = self.tell.send(news);
+            self.tell(news);
+        }
+    }
+
+    fn tell(&self, news: News) {
+        if self.tell.send(news).is_ok() {
+            (self.wake)();
         }
     }
 
@@ -409,7 +434,7 @@ impl Desk {
         let asked = self.asked.filter(|(asked, _)| *asked == call);
         if asked.is_none_or(|(_, when)| again && now - when > ASKS) {
             self.asked = Some((call, now));
-            let _ = self.tell.send(News::Way(call));
+            self.tell(News::Way(call));
         }
     }
 
@@ -417,23 +442,32 @@ impl Desk {
         match stage {
             None => {
                 self.net.close();
-                if self.on {
-                    self.on = false;
-                    self.punctual = None;
-                    self.booth.clear();
-                    let _ = self.errands.send(Errand::Close);
-                }
+                self.talks = false;
                 self.shows = now;
             }
             // Nobody listens before the call is taken.
-            Some(Stage::Joining | Stage::Talking | Stage::Mending) if !self.on => {
-                self.on = true;
-                self.punctual = Some(Punctual::new());
-                self.sound = now;
-                self.shows = now;
-                let _ = self.errands.send(Errand::Open(self.wish.clone()));
-            }
+            Some(Stage::Joining | Stage::Talking | Stage::Mending) => self.talks = true,
             Some(_) => {}
+        }
+        self.turn(now);
+    }
+
+    /// Switches the devices on or off, as somebody needs them or not.
+    fn turn(&mut self, now: Instant) {
+        let on = self.talks || self.listens;
+        if on == self.on {
+            return;
+        }
+        self.on = on;
+        self.shows = now;
+        if on {
+            self.punctual = Some(Punctual::new());
+            self.sound = now;
+            let _ = self.errands.send(Errand::Open(self.wish.clone()));
+        } else {
+            self.punctual = None;
+            self.booth.clear();
+            let _ = self.errands.send(Errand::Close);
         }
     }
 

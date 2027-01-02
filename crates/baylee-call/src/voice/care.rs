@@ -17,6 +17,15 @@ const SOME: f32 = 0.01;
 /// The share of a past loss that still counts a second later.
 const KEEP: f32 = 0.93;
 
+impl Plan {
+    /// What a voice takes this way in bits a second, headers and all.
+    #[must_use]
+    pub const fn takes(&self) -> u64 {
+        let told = if self.copies { 3 } else { 1 };
+        self.bits as u64 * told + HEADERS
+    }
+}
+
 /// Chooses the [`Plan`], once a second.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Care {
@@ -113,10 +122,8 @@ mod tests {
         for room in (0..300_000).step_by(1_000) {
             for loss in [0., 0.02, 0.1, 0.4] {
                 let plan = Care::default().look(room, loss, 5.);
-                let told = if plan.copies { 3 } else { 1 };
-                let takes = u64::from(plan.bits) * told + HEADERS;
                 let least = if loss > 0. { 41_000 } else { 37_000 };
-                assert!(takes <= room.max(least), "{room} {loss} {plan:?}");
+                assert!(plan.takes() <= room.max(least), "{room} {loss} {plan:?}");
             }
         }
     }

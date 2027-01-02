@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::{
     ring::{Calls, Device, End, Order, Stage},
     voice::{Account, Care, Ear, FRAME, Mouth, Packet, Plan, STEP, Treatment},
-    wire::{Coding, Happens, Health, Note, Place, Sound, Wire},
+    wire::{Coding, Film, Happens, Health, Note, Place, Sound, Wire},
 };
 
 /// How a voice goes out before anything is known of the line.
@@ -69,6 +69,11 @@ pub enum Deed {
         /// They would like to be seen.
         film: bool,
     },
+    /// A picture of the other side.
+    Film(Film),
+    /// The other side cannot go on from the last picture: the next one has to
+    /// stand for itself.
+    Fresh,
     /// It rings at the other side.
     Reached,
     /// It is over.
@@ -91,6 +96,8 @@ pub struct State {
     pub health: Health,
     /// Bits a second it carries.
     pub room: u64,
+    /// What of them the own voice leaves for pictures.
+    pub spare: u64,
     /// Of the other side's voice.
     pub voice: Account,
     /// What the other side says of itself.
@@ -158,10 +165,10 @@ struct Line {
 }
 
 impl Line {
-    fn new(now: Instant, mut wire: Wire, treatment: Treatment, mute: bool) -> Option<Self> {
-        wire.want(VOICE);
-        let mut mouth = Box::new(Mouth::new(treatment, FIRST).ok()?);
-        mouth.mute(mute);
+    fn new(now: Instant, mut wire: Wire, own: &Own) -> Option<Self> {
+        wire.want(VOICE + own.film.unwrap_or_default());
+        let mut mouth = Box::new(Mouth::new(own.treatment, FIRST).ok()?);
+        mouth.mute(own.mute);
         Some(Self {
             wire: Box::new(wire),
             mouth,
@@ -172,7 +179,8 @@ impl Line {
             at: 0,
             state: State::default(),
             note: Note {
-                mute,
+                mute: own.mute,
+                film: own.film.is_some(),
                 ..Note::default()
             },
             due: false,
@@ -210,12 +218,20 @@ impl Line {
     }
 }
 
+/// What the player has switched, also for the next call.
+#[derive(Default)]
+struct Own {
+    treatment: Treatment,
+    mute: bool,
+    /// The camera is on, and its pictures take so many bits a second at most.
+    film: Option<u64>,
+}
+
 /// The calls at one end.
 pub struct Talk {
     calls: Calls,
     codings: Vec<Coding>,
-    treatment: Treatment,
-    mute: bool,
+    own: Own,
     line: Option<Line>,
     deeds: VecDeque<Deed>,
     stage: Option<Stage>,
@@ -229,8 +245,7 @@ impl Talk {
         Self {
             calls: Calls::new(tag),
             codings: codings.to_vec(),
-            treatment: Treatment::default(),
-            mute: false,
+            own: Own::default(),
             line: None,
             deeds: VecDeque::new(),
             stage: None,
@@ -239,7 +254,7 @@ impl Talk {
 
     /// What is done to the own voice, from the next call on.
     pub fn treat(&mut self, treatment: Treatment) {
-        self.treatment = treatment;
+        self.own.treatment = treatment;
     }
 
     /// Whether the account shows itself as away. Nobody who rings then learns
@@ -270,7 +285,7 @@ impl Talk {
         let Ok((wire, offer)) = Wire::call(now, &self.codings) else {
             return false;
         };
-        let Some(line) = Line::new(now, wire, self.treatment, self.mute) else {
+        let Some(line) = Line::new(now, wire, &self.own) else {
             return false;
         };
         if !self.calls.ring(now, id, devices, film, offer) {
@@ -292,9 +307,7 @@ impl Talk {
     fn answer(&mut self, now: Instant, offer: &str) -> bool {
         let line = Wire::answer(now, &self.codings, offer)
             .ok()
-            .and_then(|(wire, answer)| {
-                Some((Line::new(now, wire, self.treatment, self.mute)?, answer))
-            });
+            .and_then(|(wire, answer)| Some((Line::new(now, wire, &self.own)?, answer)));
         let Some((line, answer)) = line else {
             self.calls.leave(now);
             return false;
@@ -311,11 +324,54 @@ impl Talk {
 
     /// Switches the microphone off or on, also for the next call.
     pub fn mute(&mut self, mute: bool) {
-        self.mute = mute;
+        self.own.mute = mute;
         if let Some(line) = &mut self.line {
             line.mouth.mute(mute);
             line.note.mute = mute;
             line.wire.note(line.note);
+        }
+    }
+
+    /// The camera is on, and its pictures would like so many bits a second at
+    /// most; or it is off. The other side is told, also in the next call.
+    pub fn film(&mut self, most: Option<u64>) {
+        self.own.film = most;
+        if let Some(line) = &mut self.line {
+            line.wire.want(VOICE + most.unwrap_or_default());
+            line.note.film = most.is_some();
+            line.wire.note(line.note);
+        }
+    }
+
+    /// How both sides can code pictures, the best first. None before they
+    /// hear each other.
+    #[must_use]
+    pub fn codings(&mut self) -> Vec<Coding> {
+        let line = self.line.as_mut();
+        line.map_or_else(Vec::new, |line| line.wire.codings())
+    }
+
+    /// Sends a picture of the own camera, taken at `at` (1/90 000 s). Whether
+    /// it went out: none does while the camera counts as off or the line is
+    /// down, and the next one has to stand for itself.
+    pub fn show(&mut self, now: Instant, at: u64, coding: Coding, picture: &[u8]) -> bool {
+        if self.own.film.is_none() || self.calls.stage() != Some(Stage::Talking) {
+            return false;
+        }
+        let Some(line) = &mut self.line else {
+            return false;
+        };
+        if line.wire.show(now, at, coding, picture).is_err() {
+            self.calls.leave(now);
+            return false;
+        }
+        true
+    }
+
+    /// Asks the other side for a picture that stands for itself.
+    pub fn ask_fresh(&mut self) {
+        if let Some(line) = &mut self.line {
+            line.wire.ask_fresh();
         }
     }
 
@@ -414,6 +470,7 @@ impl Talk {
         let line = self.line.as_ref()?;
         Some(State {
             voice: line.ear.account(),
+            spare: line.state.room.saturating_sub(line.plan.takes()),
             ..line.state
         })
     }
@@ -494,7 +551,8 @@ impl Talk {
                     line.due = true;
                 }
                 Happens::Note(note) => line.state.theirs = note,
-                Happens::Film(_) | Happens::Fresh => {}
+                Happens::Film(film) => return Some(Deed::Film(film)),
+                Happens::Fresh => return Some(Deed::Fresh),
             }
         }
         None
