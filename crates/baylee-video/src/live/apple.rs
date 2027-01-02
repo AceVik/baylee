@@ -19,8 +19,7 @@ use objc2_core_media::{
     kCMSampleAttachmentKey_NotSync, kCMTimeInvalid, kCMVideoCodecType_H264, kCMVideoCodecType_HEVC,
 };
 use objc2_core_video::{
-    CVAttachmentMode, CVPixelBuffer, CVPixelBufferGetBaseAddressOfPlane,
-    CVPixelBufferGetBytesPerRowOfPlane, CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags,
+    CVAttachmentMode, CVPixelBuffer, CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags,
     CVPixelBufferPool, CVPixelBufferUnlockBaseAddress, kCVImageBufferColorPrimaries_ITU_R_709_2,
     kCVImageBufferColorPrimariesKey, kCVImageBufferTransferFunction_ITU_R_709_2,
     kCVImageBufferTransferFunctionKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2,
@@ -49,7 +48,7 @@ use crate::{
     Codec,
     encode::{
         Refused,
-        apple::{Closing, check, headers, mark, words},
+        apple::{Closing, check, close, headers, mark, place, words},
     },
 };
 
@@ -95,13 +94,16 @@ unsafe impl Send for Session {}
 struct Gear {
     encoder: CFRetained<VTCompressionSession>,
     pool: CFRetained<CVPixelBufferPool>,
-    /// The encoder's thread holds its address until the session is gone.
+    /// The encoder's thread has its address until every picture is out.
     shelf: Box<Mutex<Shelf>>,
 }
 
 impl Drop for Gear {
     fn drop(&mut self) {
-        drop(Closing(&self.encoder));
+        if !close(&self.encoder) {
+            // Somebody may still write there.
+            std::mem::forget(std::mem::take(&mut self.shelf));
+        }
     }
 }
 
@@ -114,7 +116,8 @@ unsafe extern "C-unwind" fn ready(
     sample: *mut CMSampleBuffer,
 ) {
     // SAFETY: the address `Gear::new` handed over, of a box that is dropped
-    // only after the session was invalidated, which waits for this call.
+    // only after `close` has had every picture handed out, this one among them,
+    // or after nothing went in. If that is not certain it is never dropped.
     let shelf = unsafe { &*shelf.cast::<Mutex<Shelf>>() };
     let mut shelf = shelf.lock().unwrap_or_else(PoisonError::into_inner);
     // SAFETY: on success the sample is alive during this call, or null for a
@@ -225,8 +228,9 @@ impl Gear {
         let shelf = Box::new(Mutex::new(Shelf::default()));
         let mut session = null_mut();
         // SAFETY: both dictionaries hold what their keys ask for. The callback
-        // has the type the call wants, and its address stays valid until
-        // `drop` has invalidated the session. `session` is a place of ours.
+        // has the type the call wants, and the shelf stays where it is until
+        // `drop` has had every picture handed out. `session` is a place of
+        // ours.
         check("a session", unsafe {
             VTCompressionSession::create(
                 None,
@@ -285,14 +289,14 @@ impl Gear {
         let wide = aim.size.wide as usize;
         let (light, colours) = nv12.split_at(wide * aim.size.high as usize);
         for (plane, lines) in [light, colours].into_iter().enumerate() {
-            let base = CVPixelBufferGetBaseAddressOfPlane(&pixels, plane).cast::<u8>();
-            let pitch = CVPixelBufferGetBytesPerRowOfPlane(&pixels, plane);
+            let each = if deep { 2 } else { 1 };
+            let needs = (wide * each, lines.len() / wide);
+            let (base, pitch) = place(&pixels, plane, needs)?;
             for (at, line) in lines.chunks_exact(wide).enumerate() {
-                // SAFETY: the pool makes pictures of the session's size and
-                // format, which `code` has compared with ours: each plane has
-                // this many lines, `pitch` bytes apart, each long enough.
+                // SAFETY: `place` has found this many lines there, `pitch` bytes
+                // apart and each long enough, and the picture is locked.
                 unsafe {
-                    let to = base.add(at * pitch);
+                    let to = base.as_ptr().add(at * pitch);
                     if deep {
                         let to = std::slice::from_raw_parts_mut(to.cast::<[u8; 2]>(), wide);
                         for (to, from) in to.iter_mut().zip(line) {
@@ -568,7 +572,10 @@ impl Coder for Session {
 
     fn aim(&mut self, aim: Aim) -> Result<(), Refused> {
         if aim.size == self.aim.size {
-            spend(&self.gear.encoder, aim)?;
+            spend(&self.gear.encoder, aim).inspect_err(|_| {
+                // Half of it may be said by now.
+                let _ = spend(&self.gear.encoder, self.aim);
+            })?;
         } else {
             self.gear = Gear::new(self.codec, aim, self.deep, self.halves)?;
             self.kept = [None; KEPT];
@@ -580,5 +587,73 @@ impl Coder for Session {
 
     fn keeps(&self) -> u8 {
         KEPT as u8
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Size;
+
+    const AIM: Aim = Aim {
+        size: Size {
+            wide: 1280,
+            high: 720,
+        },
+        rate: 30,
+        bits: 1_500_000,
+    };
+
+    #[test]
+    fn a_picture_is_written_only_where_it_has_room() {
+        let Ok(gear) = Gear::new(Codec::H264, AIM, false, false) else {
+            return;
+        };
+        let grey = vec![128; crate::view::bytes((1280, 720))];
+        let pixels = gear.fill(&grey, AIM, false).unwrap();
+        let none = CVPixelBufferLockFlags::empty();
+        let at = |plane, needs| place(&pixels, plane, needs).is_ok();
+        // Before it is locked it lies nowhere.
+        assert!(!at(0, (1280, 720)));
+        // SAFETY: a live picture, unlocked again below.
+        check("a lock", unsafe {
+            CVPixelBufferLockBaseAddress(&pixels, none)
+        })
+        .unwrap();
+        assert!(at(0, (1280, 720)) && at(1, (1280, 360)));
+        assert!(!at(0, (1280 * 2, 720)) && !at(0, (1280, 800)));
+        assert!(!at(1, (1280, 720)) && !at(2, (1280, 1)));
+        // SAFETY: locked above with the same flags.
+        check("a lock", unsafe {
+            CVPixelBufferUnlockBaseAddress(&pixels, none)
+        })
+        .unwrap();
+    }
+
+    /// Times count in pictures, so they jump when there are more of them in a
+    /// second than before.
+    #[test]
+    fn another_number_of_pictures_leaves_none_out() {
+        let Ok(mut session) = Session::open(Codec::H265, Aim { rate: 15, ..AIM }) else {
+            return;
+        };
+        for (rate, count) in [(15, 20), (30, 20), (20, 20)] {
+            session.aim(Aim { rate, ..AIM }).unwrap();
+            for light in 0..count {
+                let nv12 = vec![100 + light; crate::view::bytes((1280, 720))];
+                let mut coded = Vec::new();
+                let from = if rate == 15 && light == 0 {
+                    From::Nothing
+                } else {
+                    From::Last
+                };
+                let how = How {
+                    from,
+                    ..How::default()
+                };
+                session.code(&nv12, how, &mut coded).unwrap();
+                assert!(!coded.is_empty(), "{rate} {light}");
+            }
+        }
     }
 }

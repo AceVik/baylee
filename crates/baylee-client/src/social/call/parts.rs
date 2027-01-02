@@ -181,7 +181,15 @@ impl Pen<'_> {
     /// The name, and under it the time or what the call is waiting for.
     /// Neither grows out of the room that is left: what is too long ends in
     /// `…`, and the whole of it is the tooltip's.
-    pub(super) fn words(&self, c: &mut Commands, call: &Call, (name, under): (f32, f32)) -> Entity {
+    /// The contact's name, and under it what the call does or how long it has
+    /// lasted, in this ink.
+    pub(super) fn words(
+        &self,
+        c: &mut Commands,
+        call: &Call,
+        (name, under): (f32, f32),
+        ink: Color,
+    ) -> Entity {
         let waits = status(call, self.lang);
         let line = |c: &mut Commands, text: &str, font: TextFont, ink: Color, time: bool| {
             let words = c
@@ -228,7 +236,7 @@ impl Pen<'_> {
             if call.stage == Stage::Mending {
                 tokens::GOLD
             } else {
-                self.look.muted
+                ink
             },
             waits.is_none(),
         );

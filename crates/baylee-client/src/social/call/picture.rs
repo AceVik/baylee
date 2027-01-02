@@ -12,8 +12,12 @@ use crate::{
     hud::{glyph, tf},
     shellkit::tokens,
     social::{fade, media::Film, pull},
+    ui_button::UiButton,
 };
-use bevy::{math::Rect, prelude::*, ui::RelativeCursorPosition};
+use bevy::{
+    ecs::system::SystemParam, math::Rect, picking::hover::PickingInteraction, prelude::*,
+    ui::RelativeCursorPosition,
+};
 
 /// The other side's picture.
 #[derive(Component)]
@@ -111,7 +115,7 @@ fn strip(c: &mut Commands, top: bool, full: bool, kids: &[Entity]) -> Entity {
             },
             stops: vec![
                 ColorStop::percent(dark(0.72), 0.),
-                ColorStop::percent(dark(0.46), 45.),
+                ColorStop::percent(dark(0.5), 55.),
                 ColorStop::percent(dark(0.), 100.),
             ],
             ..default()
@@ -232,7 +236,7 @@ pub(super) fn build(
 ) {
     let s = sizes(full);
     let mut kids = images(c, pen, call, full);
-    let words = pen.words(c, call, s.name);
+    let words = pen.words(c, call, s.name, pen.look.ink.with_alpha(0.86));
     let mut head = vec![words];
     if call.theirs.muted {
         let icon = pen.icon(c, glyph::MICROPHONE_OFF, s.head * 0.5, pen.look.ink);
@@ -436,15 +440,32 @@ fn place(node: &mut Mut<Node>, to: [f32; 4], round: BorderRadius, from_end: bool
     (node.width, node.height, node.border_radius) = (w, h, round);
 }
 
+/// What the pointer rests on.
+#[derive(SystemParam)]
+pub(super) struct Under<'w, 's> {
+    buttons: Query<'w, 's, (Entity, &'static PickingInteraction), With<UiButton>>,
+    above: Query<'w, 's, &'static ChildOf>,
+}
+
+impl Under<'_, '_> {
+    /// Whether it is a button that lies in something of this kind.
+    fn any(&self, kind: impl Fn(Entity) -> bool) -> bool {
+        self.buttons.iter().any(|(button, at)| {
+            *at != PickingInteraction::None && self.above.iter_ancestors(button).any(&kind)
+        })
+    }
+}
+
 /// Over a picture the controls go after three quiet seconds, and with the
-/// pointer's next move, a finger or the keyboard they are there again.
+/// pointer's next move, a finger or the keyboard they are there again. Under a
+/// pointer that rests on one of them they stay: its next press is meant for it.
 pub(super) fn rest(
     mut c: Commands,
     (calls, mut placed): (Res<Calls>, ResMut<Placed>),
-    time: Res<Time<Real>>,
-    touches: Option<Res<Touches>>,
+    (time, touches): (Res<Time<Real>>, Option<Res<Touches>>),
     surface: Query<&RelativeCursorPosition, With<Surface>>,
     strips: Query<(Entity, &Visibility, Option<&fade::Fade>), With<Over>>,
+    under: Under,
     mut last: Local<Option<Vec2>>,
 ) {
     let placed = placed.bypass_change_detection();
@@ -457,6 +478,9 @@ pub(super) fn rest(
         if pointer.cursor_over() || touched {
             placed.still = 0.;
         }
+    }
+    if under.any(|e| strips.contains(e)) {
+        placed.still = 0.;
     }
     let stays = call.theirs.picture.is_none() || placed.walking || placed.sheet.is_some();
     placed.still += time.delta_secs();
@@ -489,6 +513,56 @@ fn zoomed(size: Vec2) -> Vec2 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::social::call::{
+        state::{Side, Stage},
+        tests::call,
+    };
+    use std::time::Duration;
+
+    /// Whoever turns their camera off and on again does not move the mouse.
+    #[test]
+    fn a_button_stays_under_the_pointer_that_rests_on_it() {
+        let mut app = App::new();
+        app.init_resource::<Time<Real>>()
+            .init_resource::<Placed>()
+            .insert_resource(Calls {
+                call: Some(Call {
+                    theirs: Side {
+                        picture: Some(Handle::default()),
+                        ..default()
+                    },
+                    ..call(Stage::Talking)
+                }),
+                ..default()
+            })
+            .add_systems(Update, rest);
+        app.world_mut()
+            .spawn((Surface, RelativeCursorPosition::default()));
+        let button = app
+            .world_mut()
+            .spawn((UiButton, PickingInteraction::Hovered))
+            .id();
+        let strip = app
+            .world_mut()
+            .spawn((Over, Visibility::Inherited))
+            .add_child(button)
+            .id();
+        let goes = |app: &mut App, seconds: u64| {
+            for _ in 0..seconds {
+                let mut time = app.world_mut().resource_mut::<Time<Real>>();
+                time.advance_by(Duration::from_secs(1));
+                app.update();
+            }
+            let fade = app.world().get::<fade::Fade>(strip);
+            fade.is_some_and(fade::Fade::leaves)
+        };
+        assert!(!goes(&mut app, 9));
+        app.world_mut()
+            .entity_mut(button)
+            .insert(PickingInteraction::None);
+        assert!(!goes(&mut app, 1));
+        assert!(goes(&mut app, 2));
+    }
 
     #[test]
     fn a_picture_covers_the_glass_unless_that_hides_much_of_it() {

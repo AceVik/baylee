@@ -44,6 +44,7 @@ pub fn headers(
     things: &mut Things,
     video: vk::VideoSessionKHR,
     aim: Aim,
+    care: &vk::VideoEncodeQualityLevelInfoKHR,
     deep: bool,
     limits: &vk::VideoEncodeH265CapabilitiesKHR,
 ) -> Result<(vk::VideoSessionParametersKHR, Vec<u8>), Refused> {
@@ -125,6 +126,7 @@ pub fn headers(
         ..Default::default()
     };
     let own = vk::VideoEncodeH265SessionParametersCreateInfoKHR {
+        next: (&raw const *care).cast(),
         max_std_vps_count: 1,
         max_std_sps_count: 1,
         max_std_pps_count: 1,

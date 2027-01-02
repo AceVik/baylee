@@ -101,6 +101,7 @@ fn figures(look: &baylee_phone::Look) -> Value {
         "rests": film.rests,
         "goes": flow(film.goes),
         "comes": flow(film.comes),
+        "took_ms": film.took.as_millis() as u64,
         "line": line,
     })
 }

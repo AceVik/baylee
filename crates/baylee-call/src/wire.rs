@@ -32,6 +32,12 @@ mod note;
 
 pub use note::Note;
 
+/// So many pictures wait for one that is missing as a whole, which happens to
+/// small ones. With the library's 30 the last of a hundred takes half a second
+/// on a line that loses a tenth, and with this 0.3 s, for one picture more in a
+/// hundred that does not come. With six the line gets no time to send it again.
+const HELD_BACK: usize = 8;
+
 /// The most bytes a letter may have.
 pub const MOST_LETTER: usize = 3 * 1024;
 /// The most bytes the line of one address may have.
@@ -244,7 +250,8 @@ impl Wire {
             .set_stats_interval(Some(Duration::from_secs(1)))
             // The ear puts the voice in order itself, and knows what to do
             // about gaps.
-            .set_reordering_size_audio(0);
+            .set_reordering_size_audio(0)
+            .set_reordering_size_video(HELD_BACK);
         if has(Coding::H264) {
             // The library's own list has seven of them and fills a letter.
             let codecs = config.codec_config();

@@ -134,6 +134,12 @@ fn a_chosen_file_becomes_a_message() {
     let _ = std::fs::remove_file(path);
 }
 
+/// Everything there is, of any size.
+const ALL: Takes<'_> = Takes {
+    kinds: &[FACTS, HEARD, PICTURE, END, TILE, SHARE, MADE, PLACED, CAME],
+    size: &|_| true,
+};
+
 #[test]
 fn words_and_answers_come_back_as_they_were_written() {
     for word in [Word::Seek(7, 80_000), Word::Skip(5), Word::Room(3840, 2160)] {
@@ -154,7 +160,7 @@ fn words_and_answers_come_back_as_they_were_written() {
         bytes.extend(len.to_be_bytes());
         bytes.extend([1; 64]);
         assert!(
-            Answer::read(&mut bytes.as_slice(), &mut none).is_none(),
+            Answer::read(&mut bytes.as_slice(), &ALL, &mut none).is_none(),
             "{kind}"
         );
     }
@@ -172,7 +178,7 @@ fn a_picture_that_plays_has_whole_colours() {
         } else {
             answer(&mut said, kind, &[about.as_flattened(), &vec![0; len]]).unwrap();
         }
-        Answer::read(&mut &said[..], &mut Vec::new).is_some()
+        Answer::read(&mut &said[..], &ALL, &mut Vec::new).is_some()
     };
     for kind in [PICTURE, PLACED] {
         assert!(read((64, 48), kind) && read((2, 2), kind));

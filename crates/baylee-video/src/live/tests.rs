@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     Movie, Planes, Setup, Video,
-    decode::{Maker, Reader, tests::apart},
+    decode::{self, Maker, Reader, tests::apart},
     encode::{self, tests::picture},
     file::Picture,
     view,
@@ -93,7 +93,51 @@ fn a_call_goes_on_over_what_is_lost() {
     if crate::alone("live::tests::a_call_goes_on_over_what_is_lost") {
         return;
     }
+    goes_on(&needed(), open);
+}
+
+/// So it does by Vulkan, which NVIDIA's cards have beside their own way.
+/// `BAYLEE_VIDEO_HARDWARE` names it as `vulkan`, beside the codecs.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[test]
+fn a_call_goes_on_by_vulkan() {
+    if crate::alone("live::tests::a_call_goes_on_by_vulkan") {
+        return;
+    }
+    let mut needed = needed();
+    if !needed.iter().any(|name| name == "vulkan") {
+        needed.clear();
+    }
+    goes_on(&needed, |codec, aim| {
+        Ok(Box::new(vulkan::Session::open(codec, aim)?))
+    });
+}
+
+/// A call opens one after the other when its size changes or something fails.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[test]
+fn vulkan_opens_as_often_as_it_is_asked() {
+    if crate::alone("live::tests::vulkan_opens_as_often_as_it_is_asked") {
+        return;
+    }
+    let size = Size::new(448, 256).unwrap();
+    let (rate, bits) = (30, 900_000);
+    for codec in [Codec::Av1, Codec::H265, Codec::H264] {
+        let open = || vulkan::Session::open(codec, Aim { size, rate, bits });
+        if open().is_ok() {
+            for at in 0..10 {
+                assert_eq!(open().err(), None, "{codec:?} {at}");
+            }
+        }
+    }
+}
+
+fn needed() -> Vec<String> {
     let needed = std::env::var("BAYLEE_VIDEO_HARDWARE").unwrap_or_default();
+    needed.split(',').map(str::to_owned).collect()
+}
+
+fn goes_on(needed: &[String], open: impl Fn(Codec, Aim) -> Result<Box<dyn Coder>, Refused>) {
     for (codec, name) in [
         (Codec::Av1, "av1"),
         (Codec::H265, "h265"),
@@ -108,7 +152,7 @@ fn a_call_goes_on_over_what_is_lost() {
         let mut coder = match open(codec, aim) {
             Ok(coder) => coder,
             Err(refused) => {
-                assert!(!needed.split(',').any(|n| n == name), "{name}: {refused}");
+                assert!(!needed.iter().any(|n| n == name), "{name}: {refused}");
                 continue;
             }
         };
@@ -174,6 +218,109 @@ fn seen(codec: Codec, size: Size, shown: &[Sample], mended: bool) {
             assert!(off < 1.3, "{name}: {off}");
         }
         assert_eq!(reader.next(to, &mut out), Ok(None));
+    }
+}
+
+/// Few samples and many bits come to very fine steps, and the other way round
+/// to very rough ones. Everybody reads all of it.
+#[test]
+fn whatever_the_bits_are_it_can_be_read() {
+    if crate::alone("live::tests::whatever_the_bits_are_it_can_be_read") {
+        return;
+    }
+    readable(open);
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    readable(|codec, aim| Ok(Box::new(vulkan::Session::open(codec, aim)?)));
+}
+
+fn readable(open: impl Fn(Codec, Aim) -> Result<Box<dyn Coder>, Refused>) {
+    for codec in [Codec::Av1, Codec::H265, Codec::H264] {
+        for (wide, high, few) in [(320, 192, 150_000), (1280, 720, 900_000)] {
+            for bits in [few, 8_000_000] {
+                let size = Size::new(wide, high).unwrap();
+                let rate = 30;
+                let Ok(mut coder) = open(codec, Aim { size, rate, bits }) else {
+                    continue;
+                };
+                let mut sent = Sent::new(coder.keeps());
+                let all: Vec<_> = (0..12)
+                    .filter_map(|at| {
+                        let mut coded = Vec::new();
+                        let how = sent.next();
+                        let made = coder.code(&nv12(size, at), how, &mut coded).unwrap();
+                        (!coded.is_empty()).then(|| {
+                            sent.made(how, made).write(codec, &mut coded);
+                            (at, coded)
+                        })
+                    })
+                    .collect();
+                assert!(all.len() > 5, "{codec:?} {size:?} {bits}: {}", all.len());
+                for maker in Maker::ALL {
+                    let setup = Setup::find(codec, &all[0].1).unwrap();
+                    let shape = setup.shape().unwrap();
+                    if maker.open(&setup, shape, decode::Use::Live).is_err() {
+                        continue;
+                    }
+                    let mut live = read::Live::new(std::slice::from_ref(maker));
+                    for (name, (at, coded)) in (0..).zip(&all) {
+                        let mut seen = vec![0; view::bytes((wide, high))];
+                        let fate = live.take(codec, coded, name, &mut |surface| {
+                            view::show(surface, (wide, high), &mut seen);
+                        });
+                        let what = format!("{codec:?} {size:?} {bits} {maker:?} {at}");
+                        assert_eq!(fate, read::Fate::Read, "{what}");
+                        let off = apart(&seen, &nv12(size, *at));
+                        assert!(off < 6., "{what}: {off}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Somebody who sits still in front of a wall weighs little, however many bits
+/// there are, and nothing is sent to fill them up.
+#[test]
+fn a_picture_that_says_little_weighs_little() {
+    if crate::alone("live::tests::a_picture_that_says_little_weighs_little") {
+        return;
+    }
+    let (wide, high) = (640, 384);
+    let wall = vec![110; (wide * high) as usize];
+    let lines = |bytes| send::Lines {
+        bytes,
+        stride: wide as usize,
+    };
+    for codec in [Codec::Av1, Codec::H265, Codec::H264] {
+        let (out, packets) = std::sync::mpsc::channel();
+        let sender = send::Sender::start(codec, 0, move |packet| {
+            let _ = out.send(packet);
+        });
+        sender.wish(Some(send::Wish {
+            side: wide,
+            rate: 30,
+            bits: 900_000,
+        }));
+        let mut all = Vec::new();
+        for at in 0..60 {
+            sender.push(&send::Seen {
+                size: (wide, high),
+                bright: lines(&wall),
+                colour: lines(&wall[..wall.len() / 2]),
+                colours: colours::Colours::SENT,
+                at: at * 33_333,
+            });
+            let Ok(packet) = packets.recv_timeout(std::time::Duration::from_secs(20)) else {
+                break;
+            };
+            all.push(packet.coded.len());
+        }
+        // Not every machine has an encoder.
+        if sender.broken().is_none() {
+            println!("{codec:?}: {all:?}");
+            let last: usize = all[30..].iter().sum();
+            assert!(last * 8 < 90_000, "{codec:?}: {all:?}");
+        }
     }
 }
 

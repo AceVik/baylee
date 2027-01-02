@@ -44,7 +44,9 @@ pub(super) use draw::{caption, place};
 pub(super) use input::{Press, paste, question};
 pub(super) use video::{Film, Glass, Screen};
 pub(super) use viewer::build as view;
-pub(super) use worker::reader::{PLACE, Picture};
+pub(super) use worker::reader::PLACE;
+#[cfg(feature = "dev-control")]
+pub(super) use worker::reader::Picture;
 pub use worker::{FLAG, VIDEO_FLAG, helper_if_asked, video_helper_if_asked};
 
 /// At most two workers, including preparation. Only visible lines start a download.

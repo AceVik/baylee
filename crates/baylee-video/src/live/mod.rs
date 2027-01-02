@@ -72,6 +72,7 @@ pub mod mark;
 mod nvidia;
 pub(crate) mod read;
 pub mod send;
+mod thin;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod vulkan;
 
@@ -144,7 +145,7 @@ pub trait Coder: Send {
     ///
     /// # Errors
     /// The system's refusal, for instance of a size. Another encoder has to
-    /// be opened.
+    /// be opened; this one goes on as before.
     fn aim(&mut self, aim: Aim) -> Result<(), Refused>;
 
     /// How many pictures it can keep.
@@ -189,7 +190,7 @@ pub fn open(codec: Codec, aim: Aim) -> Result<Box<dyn Coder>, Refused> {
     };
     #[cfg(target_vendor = "apple")]
     return Ok(Box::new(apple::Session::open(codec, aim)?));
-    // PLATFORM-TODO(android): its encoders are reached through MediaCodec, which is not built yet. Until then a phone sees the others and sends no picture.
+    // PLATFORM-TODO(android): its encoders are reached through MediaCodec, which is not built yet. Until then a phone sends no picture. `Scene::reads` says what it sees.
     #[cfg(not(any(target_vendor = "apple", target_os = "linux", target_os = "windows")))]
     {
         let _ = (codec, aim);

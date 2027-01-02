@@ -3,7 +3,7 @@
 use std::{
     ffi::{CStr, c_char, c_void},
     ptr::{null, null_mut},
-    sync::Arc,
+    sync::{Arc, Mutex, PoisonError},
 };
 
 use vulkanalia_sys::{self as vk, Handle};
@@ -52,7 +52,6 @@ macro_rules! functions {
 functions! {
     /// Those of the whole system.
     Instance {
-        drop: PFN_vkDestroyInstance = c"vkDestroyInstance",
         cards: PFN_vkEnumeratePhysicalDevices = c"vkEnumeratePhysicalDevices",
         properties: PFN_vkGetPhysicalDeviceProperties = c"vkGetPhysicalDeviceProperties",
         memory: PFN_vkGetPhysicalDeviceMemoryProperties = c"vkGetPhysicalDeviceMemoryProperties",
@@ -141,12 +140,53 @@ pub fn operation(codec: Codec) -> (vk::VideoCodecOperationFlagsKHR, &'static CSt
     }
 }
 
-/// An open card.
-pub struct Card {
+/// Vulkan itself.
+struct System {
     /// The loader, which stays loaded.
     _library: Library,
     instance: vk::Instance,
-    pub system: Instance,
+    calls: Instance,
+}
+
+// SAFETY: the functions may be called from any thread, and the instance is
+// only read: nothing but its end, which it never has, wants to be alone.
+unsafe impl Send for System {}
+// SAFETY: as above.
+unsafe impl Sync for System {}
+
+impl System {
+    /// It is begun once and stays until the process ends. Each beginning loads
+    /// every card's driver anew, and Linux has room for about twenty loads of
+    /// NVIDIA's: what its threads keep for themselves is not given back.
+    fn get() -> Result<&'static Self, Refused> {
+        static ONE: Mutex<Option<&'static System>> = Mutex::new(None);
+        let mut one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(system) = *one {
+            return Ok(system);
+        }
+        let none = missing("a card with Vulkan");
+        let library = Library::open(Which::Vulkan).ok_or(none)?;
+        let root = library.symbol(c"vkGetInstanceProcAddr").ok_or(none)?;
+        // SAFETY: the loader's entry has had this signature from the start, and
+        // a library stays loaded.
+        let (instance, calls) = unsafe {
+            let root =
+                std::mem::transmute::<*mut c_void, vk::PFN_vkGetInstanceProcAddr>(root.as_ptr());
+            begin(root)?
+        };
+        let system = &*Box::leak(Box::new(Self {
+            _library: library,
+            instance,
+            calls,
+        }));
+        *one = Some(system);
+        Ok(system)
+    }
+}
+
+/// An open card.
+pub struct Card {
+    pub system: &'static Instance,
     pub physical: vk::PhysicalDevice,
     pub device: vk::Device,
     pub calls: Calls,
@@ -159,7 +199,8 @@ pub struct Card {
 
 // SAFETY: the functions may be called from any thread, and what has to be used
 // by one at a time (queues, memory) is reached through the one session that
-// has this card.
+// has this card. Its two queues may be one and the same; that session uses them
+// one after the other.
 unsafe impl Send for Card {}
 // SAFETY: as above; nothing in here changes once it is made.
 unsafe impl Sync for Card {}
@@ -167,11 +208,10 @@ unsafe impl Sync for Card {}
 impl Drop for Card {
     fn drop(&mut self) {
         // SAFETY: whatever was made of the device holds this card, so it is
-        // gone by now. Each is given back once.
+        // gone by now, and the device is given back once.
         unsafe {
             (self.calls.rest)(self.device);
             (self.calls.drop)(self.device, null());
-            (self.system.drop)(self.instance, null());
         }
     }
 }
@@ -179,52 +219,20 @@ impl Drop for Card {
 impl Card {
     /// The first card that makes this kind of stream.
     pub fn open(codec: Codec) -> Result<Arc<Self>, Refused> {
-        let none = missing("a card with Vulkan");
-        let library = Library::open(Which::Vulkan).ok_or(none)?;
-        let root = library.symbol(c"vkGetInstanceProcAddr").ok_or(none)?;
-        // SAFETY: the loader's entry has had this signature from the start.
-        let root = unsafe {
-            std::mem::transmute::<*mut c_void, vk::PFN_vkGetInstanceProcAddr>(root.as_ptr())
-        };
-        let about = vk::ApplicationInfo {
-            api_version: vk::make_version(1, 3, 0),
-            ..Default::default()
-        };
-        let wish = vk::InstanceCreateInfo {
-            application_info: &raw const about,
-            ..Default::default()
-        };
-        let mut instance = vk::Instance::null();
-        // SAFETY: the functions by their names; the structures live until the
-        // call returns.
-        let system = unsafe {
-            let create = root(vk::Instance::null(), c"vkCreateInstance".as_ptr()).ok_or(none)?;
-            let create = std::mem::transmute::<unsafe extern "system" fn(), vk::PFN_vkCreateInstance>(
-                create,
-            );
-            check("Vulkan", create(&raw const wish, null(), &raw mut instance))?;
-            Instance::load(|name| root(instance, name.as_ptr())).ok_or(none)?
-        };
+        let System {
+            instance, calls, ..
+        } = System::get()?;
+        let (instance, system) = (*instance, calls);
         let mut cards = [vk::PhysicalDevice::null(); 8];
         let mut many = cards.len() as u32;
         // SAFETY: room for so many; what does not fit is left out.
         unsafe { (system.cards)(instance, &raw mut many, cards.as_mut_ptr()) };
-        let fit = cards[..(many as usize).min(cards.len())]
+        let (physical, families) = cards[..(many as usize).min(cards.len())]
             .iter()
-            .find_map(|card| Some((*card, families(&system, *card, codec)?)));
-        let opened = fit
-            .ok_or(missing("a card that makes this kind of stream"))
-            .and_then(|(card, queues)| {
-                device(&system, card, codec, queues).map(|device| (card, queues, device))
-            });
-        let (physical, (copier, coder), (device, calls)) = match opened {
-            Ok(opened) => opened,
-            Err(refused) => {
-                // SAFETY: nothing was made of it.
-                unsafe { (system.drop)(instance, null()) };
-                return Err(refused);
-            }
-        };
+            .find_map(|card| Some((*card, families(system, *card, codec)?)))
+            .ok_or(missing("a card that makes this kind of stream"))?;
+        let (device, calls) = device(system, physical, codec, families)?;
+        let (copier, coder) = families;
         let mut memory = vk::PhysicalDeviceMemoryProperties::default();
         let (mut copies, mut codes) = (vk::Queue::null(), vk::Queue::null());
         // SAFETY: a card of this instance, and queues the device was opened
@@ -235,8 +243,6 @@ impl Card {
             (calls.queue)(device, coder, 0, &raw mut codes);
         }
         Ok(Arc::new(Self {
-            _library: library,
-            instance,
             system,
             physical,
             device,
@@ -273,6 +279,42 @@ impl Card {
         })?;
         Ok(memory)
     }
+}
+
+/// Begins with Vulkan, which has the loader's functions.
+///
+/// # Safety
+/// `root` is the entry of a loader that stays loaded.
+unsafe fn begin(root: vk::PFN_vkGetInstanceProcAddr) -> Result<(vk::Instance, Instance), Refused> {
+    let none = missing("a card with Vulkan");
+    let about = vk::ApplicationInfo {
+        api_version: vk::make_version(1, 3, 0),
+        ..Default::default()
+    };
+    let wish = vk::InstanceCreateInfo {
+        application_info: &raw const about,
+        ..Default::default()
+    };
+    let mut instance = vk::Instance::null();
+    // SAFETY: the functions by their names; the structures live until the
+    // call returns. An instance whose functions are not all there is given
+    // back, and nothing was made of it.
+    unsafe {
+        let create = root(vk::Instance::null(), c"vkCreateInstance".as_ptr()).ok_or(none)?;
+        let create =
+            std::mem::transmute::<unsafe extern "system" fn(), vk::PFN_vkCreateInstance>(create);
+        check("Vulkan", create(&raw const wish, null(), &raw mut instance))?;
+        let find = |name: &CStr| root(instance, name.as_ptr());
+        if let Some(system) = Instance::load(find) {
+            return Ok((instance, system));
+        }
+        if let Some(drop) = find(c"vkDestroyInstance") {
+            let drop =
+                std::mem::transmute::<unsafe extern "system" fn(), vk::PFN_vkDestroyInstance>(drop);
+            drop(instance, null());
+        }
+    }
+    Err(none)
 }
 
 /// The queue that copies and the one that makes this kind of stream.
@@ -312,19 +354,28 @@ fn families(system: &Instance, card: vk::PhysicalDevice, codec: Codec) -> Option
     Some((copier.0, coder.0))
 }
 
+/// What a device is asked for: one queue of each family. Both jobs may have
+/// the same family, which may be named only once. They share the queue then.
+fn queues((copier, coder): (u32, u32), first: &f32) -> Vec<vk::DeviceQueueCreateInfo> {
+    let mut families = vec![copier, coder];
+    families.dedup();
+    let queue = |family| vk::DeviceQueueCreateInfo {
+        queue_family_index: family,
+        queue_count: 1,
+        queue_priorities: &raw const *first,
+        ..Default::default()
+    };
+    families.into_iter().map(queue).collect()
+}
+
 fn device(
     system: &Instance,
     card: vk::PhysicalDevice,
     codec: Codec,
-    (copier, coder): (u32, u32),
+    families: (u32, u32),
 ) -> Result<(vk::Device, Calls), Refused> {
     let first = 1.0f32;
-    let queues = [copier, coder].map(|family| vk::DeviceQueueCreateInfo {
-        queue_family_index: family,
-        queue_count: 1,
-        queue_priorities: &raw const first,
-        ..Default::default()
-    });
+    let queues = queues(families, &first);
     let names: [*const c_char; 3] = [
         c"VK_KHR_video_queue".as_ptr(),
         c"VK_KHR_video_encode_queue".as_ptr(),
@@ -396,10 +447,18 @@ pub struct Things {
 impl Drop for Things {
     fn drop(&mut self) {
         let (device, calls) = (self.card.device, &self.card.calls);
-        // SAFETY: nothing runs any more, and each is given back once, after
-        // what was made of it.
+        // SAFETY: the device of this card, whose queues only its session uses.
+        let rests = unsafe { (calls.rest)(device) };
+        if !matches!(rests, vk::Result::SUCCESS | vk::Result::ERROR_DEVICE_LOST) {
+            // Something may still run, so all of it stays, and the card too.
+            self.all.clear();
+            std::mem::forget(self.card.clone());
+            return;
+        }
+        // SAFETY: nothing runs any more, or the device is lost, and then it may
+        // be given back as well. Each is given back once, after what was made
+        // of it.
         unsafe {
-            (calls.rest)(device);
             for thing in self.all.drain(..).rev() {
                 match thing {
                     Thing::Memory(one) => (calls.free)(device, one, null()),
@@ -641,5 +700,68 @@ pub const fn range(first: u32, many: u32) -> vk::ImageSubresourceRange {
         level_count: 1,
         base_array_layer: first,
         layer_count: many,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use super::*;
+
+    /// One family is asked for once, whatever it has to do.
+    #[test]
+    fn a_family_is_named_once() {
+        let names = |families| -> Vec<_> {
+            let queues = queues(families, &1.);
+            queues.iter().map(|one| one.queue_family_index).collect()
+        };
+        assert_eq!(names((2, 3)), [2, 3]);
+        assert_eq!(names((3, 3)), [3]);
+    }
+
+    /// A Vulkan that lacks what we need is given back.
+    #[test]
+    fn a_vulkan_without_our_functions_is_given_back() {
+        static OPEN: AtomicU32 = AtomicU32::new(0);
+
+        unsafe extern "system" fn create(
+            _: *const vk::InstanceCreateInfo,
+            _: *const vk::AllocationCallbacks,
+            made: *mut vk::Instance,
+        ) -> vk::Result {
+            OPEN.fetch_add(1, Ordering::Relaxed);
+            // SAFETY: the caller's place for one.
+            unsafe { *made = vk::Instance::from_raw(7) };
+            vk::Result::SUCCESS
+        }
+        unsafe extern "system" fn drop(made: vk::Instance, _: *const vk::AllocationCallbacks) {
+            assert_eq!(made.as_raw(), 7);
+            OPEN.fetch_sub(1, Ordering::Relaxed);
+        }
+        unsafe extern "system" fn root(
+            _: vk::Instance,
+            name: *const c_char,
+        ) -> vk::PFN_vkVoidFunction {
+            // SAFETY: a name that ends with a zero, and the functions have the
+            // types of these names.
+            unsafe {
+                match CStr::from_ptr(name).to_bytes() {
+                    b"vkCreateInstance" => Some(std::mem::transmute::<
+                        vk::PFN_vkCreateInstance,
+                        unsafe extern "system" fn(),
+                    >(create)),
+                    b"vkDestroyInstance" => Some(std::mem::transmute::<
+                        vk::PFN_vkDestroyInstance,
+                        unsafe extern "system" fn(),
+                    >(drop)),
+                    _ => None,
+                }
+            }
+        }
+
+        // SAFETY: an entry that stays.
+        assert!(unsafe { begin(root) }.is_err());
+        assert_eq!(OPEN.load(Ordering::Relaxed), 0);
     }
 }

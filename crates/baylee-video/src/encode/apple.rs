@@ -18,8 +18,9 @@ use objc2_core_media::{
 };
 use objc2_core_video::{
     CVAttachmentMode, CVPixelBuffer, CVPixelBufferGetBaseAddressOfPlane,
-    CVPixelBufferGetBytesPerRowOfPlane, CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags,
-    CVPixelBufferPool, CVPixelBufferUnlockBaseAddress, kCVImageBufferColorPrimaries_ITU_R_709_2,
+    CVPixelBufferGetBytesPerRowOfPlane, CVPixelBufferGetHeightOfPlane, CVPixelBufferGetPlaneCount,
+    CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags, CVPixelBufferPool,
+    CVPixelBufferUnlockBaseAddress, kCVImageBufferColorPrimaries_ITU_R_709_2,
     kCVImageBufferColorPrimariesKey, kCVImageBufferTransferFunction_ITU_R_709_2,
     kCVImageBufferTransferFunctionKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2,
     kCVImageBufferYCbCrMatrixKey, kCVPixelBufferHeightKey, kCVPixelBufferIOSurfacePropertiesKey,
@@ -87,7 +88,8 @@ unsafe extern "C-unwind" fn ready(
     sample: *mut CMSampleBuffer,
 ) {
     // SAFETY: the address `open` handed over, of a box that is dropped only
-    // after the session was invalidated, which waits for this call.
+    // after `close` has had every picture handed out, this one among them, or
+    // after nothing went in. If that is not certain the box is never dropped.
     let shelf = unsafe { &*shelf.cast::<Mutex<Shelf>>() };
     let mut shelf = shelf.lock().unwrap_or_else(PoisonError::into_inner);
     if let Err(refused) = check("a picture", status) {
@@ -323,14 +325,17 @@ impl Session {
             CVPixelBufferLockBaseAddress(&pixels, none)
         })?;
         for (plane, lines) in [planes.bright(), planes.colour()].into_iter().enumerate() {
-            let base = CVPixelBufferGetBaseAddressOfPlane(&pixels, plane).cast::<u8>();
-            let pitch = CVPixelBufferGetBytesPerRowOfPlane(&pixels, plane);
-            for (at, line) in lines.enumerate() {
-                // SAFETY: the pool makes pictures of the session's size and
-                // format, which `push` has compared with ours: each plane has
-                // this many lines, `pitch` bytes apart, each long enough.
+            let wide = self.config.size.wide as usize;
+            let high = self.config.size.high as usize >> plane;
+            let each = if self.deep { 2 } else { 1 };
+            let (base, pitch) = place(&pixels, plane, (wide * each, high))?;
+            for (at, line) in lines.take(high).enumerate() {
+                let line = &line[..wide];
+                // SAFETY: `place` has found this many lines there, `pitch` bytes
+                // apart and each long enough, and the picture is locked. They
+                // begin where a sample of two bytes may lie.
                 unsafe {
-                    let to = base.add(at * pitch);
+                    let to = base.as_ptr().add(at * pitch);
                     if self.deep {
                         let to = std::slice::from_raw_parts_mut(to.cast(), line.len());
                         to.copy_from_slice(line);
@@ -444,14 +449,50 @@ fn set_up(session: &VTCompressionSession, codec: Codec, config: Config) -> Resul
     }
 }
 
-/// Ends a session that did not come to anything.
+/// Ends a session that no picture went into.
 pub struct Closing<'a>(pub &'a VTCompressionSession);
 
 impl Drop for Closing<'_> {
     fn drop(&mut self) {
-        // SAFETY: a live session. Nothing is asked of it afterwards.
-        unsafe { self.0.invalidate() };
+        let _ = close(self.0);
     }
+}
+
+/// Ends a session. True if every picture that was on its way has been handed
+/// out, so that nobody is called any more.
+///
+/// The framework promises that for finishing them, and not for ending it.
+#[must_use]
+pub fn close(session: &VTCompressionSession) -> bool {
+    // SAFETY: a live session. A time that is none stands for all pictures.
+    // Nothing is asked of it afterwards.
+    unsafe {
+        let all = session.complete_frames(kCMTimeInvalid) == 0;
+        session.invalidate();
+        all
+    }
+}
+
+/// Where a plane of a picture lies that is locked, and how many bytes its
+/// lines are apart, both even. It has `high` lines of `wide` bytes, or it is
+/// refused.
+pub fn place(
+    pixels: &CVPixelBuffer,
+    at: usize,
+    (wide, high): (usize, usize),
+) -> Result<(NonNull<u8>, usize), Refused> {
+    let base = CVPixelBufferGetBaseAddressOfPlane(pixels, at).cast::<u8>();
+    let pitch = CVPixelBufferGetBytesPerRowOfPlane(pixels, at);
+    let holds = at < CVPixelBufferGetPlaneCount(pixels)
+        && pitch >= wide
+        && pitch.is_multiple_of(2)
+        && base.addr().is_multiple_of(2)
+        && CVPixelBufferGetHeightOfPlane(pixels, at) >= high;
+    let base = NonNull::new(base).filter(|_| holds);
+    base.map(|base| (base, pitch)).ok_or(Refused {
+        what: "a picture's memory",
+        code: 0,
+    })
 }
 
 impl Encoder for Session {
@@ -498,6 +539,50 @@ impl Encoder for Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        drop(Closing(&self.encoder));
+        if !close(&self.encoder) {
+            // Somebody may still write there.
+            std::mem::forget(std::mem::take(&mut self.shelf));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Size, encode::tests::picture};
+
+    /// What the encoder's thread writes to is there until it has written all.
+    #[test]
+    fn a_session_ends_after_its_last_picture() {
+        let size = Size::new(1920, 1080).unwrap();
+        for codec in [Codec::H265, Codec::H264] {
+            let config = Config {
+                size,
+                rate: 30,
+                aim: Aim::Bits(4_000_000),
+            };
+            let Ok(session) = Session::open(codec, config) else {
+                return;
+            };
+            let pixels = session.fill(&picture(size, 1)).unwrap();
+            for at in 0..12 {
+                // SAFETY: as in `push`.
+                check("a picture", unsafe {
+                    session.encoder.encode_frame(
+                        &pixels,
+                        CMTime::new(at * 33, CLOCK),
+                        kCMTimeInvalid,
+                        None,
+                        null_mut(),
+                        null_mut(),
+                    )
+                })
+                .unwrap();
+            }
+            let count = || session.shelf.lock().unwrap().packets.len();
+            let before = count();
+            assert!(close(&session.encoder));
+            assert_eq!(count(), 12, "{codec:?}, {before} before");
+        }
     }
 }

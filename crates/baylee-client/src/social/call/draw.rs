@@ -208,7 +208,7 @@ fn small(c: &mut Commands, pen: &Pen, root: Entity, call: &Call, now: &Now) {
     let (face, sheet) = (now.face, now.sheet);
     let s = Small::of(face, now.small);
     let portrait = pen.face(c, &call.handle, s.disc);
-    let words = pen.words(c, call, s.text);
+    let words = pen.words(c, call, s.text, pen.look.muted);
     let mut kids = vec![portrait, words];
     let tools = if matches!(call.stage, Stage::Talking | Stage::Mending) {
         kids.push(pen.bars(c, super::line(call), SIGN, sheet == Some(Sheet::Line)));

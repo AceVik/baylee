@@ -55,7 +55,7 @@ CallDeviceSystem = System default
 CallClose = Close
 # Arguments: name
 CallAddress = A direct call shows { $name } your network address. Calls can also go through the server.
-CallAddressDirect = Call directly
+CallAddressDirect = Connect directly
 CallAddressServer = Always through the server
 CallJoining = Connecting …
 CallDeviceGone = Not connected (system default)

@@ -246,11 +246,14 @@ impl Profile {
 }
 
 /// What the chip can do with such a stream.
+#[derive(Default)]
 struct Limits {
     video: vk::VideoCapabilitiesKHR,
     encode: vk::VideoEncodeCapabilitiesKHR,
     /// H.265's blocks.
     h265: vk::VideoEncodeH265CapabilitiesKHR,
+    /// AV1's steps.
+    av1: vk::VideoEncodeAV1CapabilitiesKHR,
 }
 
 fn limits(card: &Card, codec: Codec, profile: &Profile) -> Result<Limits, Refused> {
@@ -280,6 +283,7 @@ fn limits(card: &Card, codec: Codec, profile: &Profile) -> Result<Limits, Refuse
         video,
         encode,
         h265,
+        av1,
     })
 }
 
@@ -343,6 +347,8 @@ pub(super) struct Session {
     aim: Aim,
     /// What the encoder was told last.
     told: Option<Aim>,
+    /// A picture went wrong, so nobody knows whether its orders still run.
+    over: bool,
     slots: Slots,
 }
 
@@ -353,24 +359,12 @@ unsafe impl Send for Session {}
 impl Session {
     pub(super) fn open(codec: Codec, aim: Aim) -> Result<Self, Refused> {
         let card = Card::open(codec)?;
-        let tries: &[bool] = if codec == Codec::H264 {
-            &[false]
-        } else {
-            &[true, false]
-        };
-        let mut last = missing("this kind of stream");
-        for deep in tries.iter().copied() {
+        deepest(codec, |deep| {
             let profile = Profile::new(codec, deep);
-            let limits = match limits(&card, codec, &profile) {
-                Ok(limits) => limits,
-                Err(refused) => {
-                    last = refused;
-                    continue;
-                }
-            };
+            let limits = limits(&card, codec, &profile)?;
             let gear = Gear::new(&card, codec, deep, &profile, &limits, aim)?;
-            return Ok(Self {
-                card,
+            Ok(Self {
+                card: card.clone(),
                 codec,
                 deep,
                 profile,
@@ -378,11 +372,25 @@ impl Session {
                 gear,
                 aim,
                 told: None,
+                over: false,
                 slots: Slots::default(),
-            });
-        }
-        Err(last)
+            })
+        })
     }
+}
+
+/// Opens it with ten bits if the codec and the card have them, and with eight
+/// if not.
+fn deepest<T>(
+    codec: Codec,
+    mut open: impl FnMut(bool) -> Result<T, Refused>,
+) -> Result<T, Refused> {
+    if codec != Codec::H264
+        && let Ok(opened) = open(true)
+    {
+        return Ok(opened);
+    }
+    open(false)
 }
 
 const fn picture_format(deep: bool) -> vk::Format {
@@ -439,10 +447,11 @@ impl Gear {
             std_header_version: &raw const limits.video.std_header_version,
             ..Default::default()
         })?;
+        let care = care(limits);
         let (headers, head) = match codec {
-            Codec::H264 => h264::headers(&mut things, video, aim)?,
-            Codec::H265 => h265::headers(&mut things, video, aim, deep, &limits.h265)?,
-            Codec::Av1 => av1::headers(&mut things, video, aim, deep)?,
+            Codec::H264 => h264::headers(&mut things, video, aim, &care)?,
+            Codec::H265 => h265::headers(&mut things, video, aim, &care, deep, &limits.h265)?,
+            Codec::Av1 => av1::headers(&mut things, video, aim, &care, deep)?,
         };
 
         let sample = if deep { 2 } else { 1 };
@@ -529,11 +538,12 @@ impl Gear {
     }
 
     /// Copies a picture to where the card reads it.
-    fn fill(&mut self, nv12: &[u8], deep: bool) {
-        let sample = if deep { 2 } else { 1 };
-        debug_assert!(nv12.len() * sample <= self.input.len);
-        // SAFETY: mapped memory of this length that nobody reads now: the
-        // picture before it is done.
+    ///
+    /// # Safety
+    /// The orders do not run.
+    unsafe fn fill(&mut self, nv12: &[u8], deep: bool) {
+        // SAFETY: mapped memory of this length, which only `&mut self` reaches
+        // on our side, and which the card does not read, as the caller says.
         let to = unsafe { std::slice::from_raw_parts_mut(self.input.base, self.input.len) };
         if deep {
             for (to, from) in to.as_chunks_mut::<2>().0.iter_mut().zip(nv12) {
@@ -708,8 +718,10 @@ impl Session {
             .collect();
         places.push(place(film.slot, false));
 
-        let told = self.told.map(|aim| Box::new(Rate::new(self.codec, aim)));
-        let now = Box::new(Rate::new(self.codec, self.aim));
+        let told = self
+            .told
+            .map(|aim| Rate::new(self.codec, aim, &self.limits));
+        let now = Rate::new(self.codec, self.aim, &self.limits);
         let begin = vk::VideoBeginCodingInfoKHR {
             next: told.as_ref().map_or(null(), |rate| rate.chain()),
             video_session: gear.video,
@@ -720,8 +732,7 @@ impl Session {
         };
         let quality = vk::VideoEncodeQualityLevelInfoKHR {
             next: now.chain().cast_mut(),
-            quality_level: quality(&self.limits),
-            ..Default::default()
+            ..care(&self.limits)
         };
         let mut control = vk::VideoCodingControlInfoKHR {
             next: now.chain(),
@@ -760,6 +771,20 @@ impl Session {
             (calls.end_query)(orders, gear.query, 0);
             let end = vk::VideoEndCodingInfoKHR::default();
             (calls.end_video)(orders, &raw const end);
+            // To wait for the orders does not yet show us what they wrote.
+            let seen = vk::MemoryBarrier2 {
+                src_stage_mask: vk::PipelineStageFlags2::VIDEO_ENCODE_KHR,
+                src_access_mask: vk::AccessFlags2::VIDEO_ENCODE_WRITE_KHR,
+                dst_stage_mask: vk::PipelineStageFlags2::HOST,
+                dst_access_mask: vk::AccessFlags2::HOST_READ,
+                ..Default::default()
+            };
+            let all = vk::DependencyInfo {
+                memory_barrier_count: 1,
+                memory_barriers: &raw const seen,
+                ..Default::default()
+            };
+            (calls.barrier)(orders, &raw const all);
             check("orders", (calls.end)(orders))?;
         }
         self.told = Some(self.aim);
@@ -844,8 +869,8 @@ impl Session {
             )
         })?;
         let [from, len, how] = answer;
-        // SAFETY: mapped memory of this length, which the card wrote and no
-        // longer does.
+        // SAFETY: mapped memory of this length, which the card wrote, no longer
+        // does and has shown us: `make` orders it, and `run` waited.
         let all = unsafe { std::slice::from_raw_parts(gear.output.base, gear.output.len) };
         let coded = all
             .get(from as usize..)
@@ -862,11 +887,19 @@ impl Session {
 
 /// How carefully it looks. On AMD's chips the next step takes twice the time
 /// in AV1 and gains nothing, and the one before loses a third of a decibel.
-fn quality(limits: &Limits) -> u32 {
-    limits.encode.max_quality_levels.saturating_sub(1).min(2)
+/// Vulkan wants the same one for the headers and for the pictures.
+fn care(limits: &Limits) -> vk::VideoEncodeQualityLevelInfoKHR {
+    vk::VideoEncodeQualityLevelInfoKHR {
+        quality_level: limits.encode.max_quality_levels.saturating_sub(1).min(2),
+        ..Default::default()
+    }
 }
 
-/// How much data there is, in the three parts that say so. They point to each
+/// The finest steps of AV1, of 255. Nobody sees finer ones, and what NVIDIA's
+/// driver makes with fewer than nine is read by no decoder.
+const FINEST: u32 = 16;
+
+/// How much data there is, in the four parts that say so. They point to each
 /// other, so they stay where they are.
 struct Rate {
     info: vk::VideoEncodeRateControlInfoKHR,
@@ -874,12 +907,22 @@ struct Rate {
     h264: vk::VideoEncodeH264RateControlInfoKHR,
     h265: vk::VideoEncodeH265RateControlInfoKHR,
     av1: vk::VideoEncodeAV1RateControlInfoKHR,
+    /// The codec's own part of the layer. NVIDIA's driver takes no orders
+    /// without it, even if it says nothing.
+    own: OwnLayer,
+}
+
+enum OwnLayer {
+    H264(vk::VideoEncodeH264RateControlLayerInfoKHR),
+    H265(vk::VideoEncodeH265RateControlLayerInfoKHR),
+    Av1(vk::VideoEncodeAV1RateControlLayerInfoKHR),
 }
 
 impl Rate {
-    fn new(codec: Codec, aim: Aim) -> Box<Self> {
+    fn new(codec: Codec, aim: Aim, limits: &Limits) -> Box<Self> {
         let rate = aim.rate.max(1);
         let room = (1500 / rate).max(1);
+        let bits = u64::from(aim.bits).min(limits.encode.max_bitrate).max(1);
         let mut all = Box::new(Self {
             info: vk::VideoEncodeRateControlInfoKHR {
                 rate_control_mode: vk::VideoEncodeRateControlModeFlagsKHR::CBR,
@@ -889,34 +932,60 @@ impl Rate {
                 ..Default::default()
             },
             layer: vk::VideoEncodeRateControlLayerInfoKHR {
-                average_bitrate: aim.bits.into(),
-                max_bitrate: aim.bits.into(),
+                average_bitrate: bits,
+                max_bitrate: bits,
                 frame_rate_numerator: rate,
                 frame_rate_denominator: 1,
                 ..Default::default()
             },
             h264: vk::VideoEncodeH264RateControlInfoKHR {
-                flags: vk::VideoEncodeH264RateControlFlagsKHR::REFERENCE_PATTERN_FLAT,
+                flags: vk::VideoEncodeH264RateControlFlagsKHR::REGULAR_GOP
+                    | vk::VideoEncodeH264RateControlFlagsKHR::REFERENCE_PATTERN_FLAT,
                 gop_frame_count: u32::MAX,
                 idr_period: u32::MAX,
                 temporal_layer_count: 1,
                 ..Default::default()
             },
             h265: vk::VideoEncodeH265RateControlInfoKHR {
-                flags: vk::VideoEncodeH265RateControlFlagsKHR::REFERENCE_PATTERN_FLAT,
+                flags: vk::VideoEncodeH265RateControlFlagsKHR::REGULAR_GOP
+                    | vk::VideoEncodeH265RateControlFlagsKHR::REFERENCE_PATTERN_FLAT,
                 gop_frame_count: u32::MAX,
                 idr_period: u32::MAX,
                 sub_layer_count: 1,
                 ..Default::default()
             },
             av1: vk::VideoEncodeAV1RateControlInfoKHR {
-                flags: vk::VideoEncodeAV1RateControlFlagsKHR::VIDEO_ENCODE_AV1_RATE_CONTROL_REFERENCE_PATTERN_FLAT,
+                flags: vk::VideoEncodeAV1RateControlFlagsKHR::VIDEO_ENCODE_AV1_RATE_CONTROL_REGULAR_GOP
+                    | vk::VideoEncodeAV1RateControlFlagsKHR::VIDEO_ENCODE_AV1_RATE_CONTROL_REFERENCE_PATTERN_FLAT,
                 gop_frame_count: u32::MAX,
                 key_frame_period: u32::MAX,
                 temporal_layer_count: 1,
                 ..Default::default()
             },
+            own: match codec {
+                Codec::H264 => OwnLayer::H264(vk::VideoEncodeH264RateControlLayerInfoKHR::default()),
+                Codec::H265 => OwnLayer::H265(vk::VideoEncodeH265RateControlLayerInfoKHR::default()),
+                Codec::Av1 => {
+                    let (least, most) = (limits.av1.min_q_index, limits.av1.max_q_index);
+                    let finest = FINEST.max(least).min(most);
+                    let finest = vk::VideoEncodeAV1QIndexKHR {
+                        intra_q_index: finest,
+                        predictive_q_index: finest,
+                        bipredictive_q_index: finest,
+                    };
+                    OwnLayer::Av1(vk::VideoEncodeAV1RateControlLayerInfoKHR {
+                        use_min_q_index: vk::TRUE,
+                        min_q_index: finest,
+                        ..Default::default()
+                    })
+                }
+            },
         });
+        all.layer.next = match &all.own {
+            OwnLayer::H264(own) => (&raw const *own).cast(),
+            OwnLayer::H265(own) => (&raw const *own).cast(),
+            OwnLayer::Av1(own) => (&raw const *own).cast(),
+        };
         all.info.layers = &raw const all.layer;
         all.info.next = match codec {
             Codec::H264 => (&raw const all.h264).cast(),
@@ -963,11 +1032,15 @@ impl Coder for Session {
         if nv12.len() as u64 != self.aim.size.area() * 3 / 2 {
             return Err(missing("another size"));
         }
+        if std::mem::replace(&mut self.over, true) {
+            return Err(missing("an encoder that still works"));
+        }
         let film = self.slots.plan(how);
-        self.gear.fill(nv12, self.deep);
-        // SAFETY: `run` waited for the orders of the last picture; whoever
-        // got an error from it does not call this again.
+        // SAFETY: the picture before this one went well, or `over` were set,
+        // and then `run` has waited for its orders: they do not run, and
+        // nothing of this size's memory is in use.
         unsafe {
+            self.gear.fill(nv12, self.deep);
             self.gear.copy(self.aim.size)?;
             self.make(&film)?;
         }
@@ -976,6 +1049,7 @@ impl Coder for Session {
             out.extend_from_slice(&self.gear.head);
         }
         self.take(out)?;
+        self.over = false;
         Ok(Made {
             key: film.me.key,
             kept: film.me.kept,
@@ -994,6 +1068,7 @@ impl Coder for Session {
                 aim,
             )?;
             self.told = None;
+            self.over = false;
             self.slots = Slots::default();
         }
         self.aim = aim;
@@ -1004,3 +1079,6 @@ impl Coder for Session {
         KEPT as u8
     }
 }
+
+#[cfg(test)]
+mod tests;

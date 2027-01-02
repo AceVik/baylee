@@ -12,10 +12,13 @@ Two stores, split on one question: is this about the *player* or about *this
 screen*?
 
 `baylee_client_core::prefs::Preferences` is the player's — the keymap, the
-phase rail, and the `AutoRules` switches. It follows the account: the client
-`PUT`s it to the gateway (`docs/protocol/preferences.md` §"Client preferences
-(/settings)"), which keeps it as an opaque blob because knowing what a keymap
-is would mean linking the client's brain. `crate::prefs::Prefs` holds it, and
+phase rail, and the `AutoRules` switches. It follows the account, and accounts
+are at Baylee Central: the client keeps it there, so these settings can be
+changed as soon as Central has signed the player in, before any gateway is
+chosen (`LobbyState::signed_in`). A gateway without Central keeps it for the
+accounts that sign in there (`docs/protocol/preferences.md` §"Client preferences
+(/settings)"). Either holds an opaque blob, because knowing what a keymap is
+would mean linking the client's brain. `crate::prefs::Prefs` holds it, and
 every change goes through `Prefs::edit`, a borrow that marks the value dirty
 when it is dropped — a `pub` field would let one caller forget, and the
 symptom would be a setting that survives until the next restart and then

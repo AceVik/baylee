@@ -399,11 +399,11 @@ fn draw(c: &mut Commands, pen: &Pen, drawn: &Drawn) -> Entity {
                 ))
                 .id();
             rows.push(text);
-            for (way, label) in [
-                (Way::Direct, P::CallAddressDirect),
-                (Way::Relayed, P::CallAddressServer),
+            for (way, mark, label) in [
+                (Way::Direct, glyph::LINK, P::CallAddressDirect),
+                (Way::Relayed, glyph::SHIELD, P::CallAddressServer),
             ] {
-                rows.push(answer(c, pen, way, label.text(*lang)));
+                rows.push(answer(c, pen, way, mark, label.text(*lang)));
             }
         }
         Drawn::Devices(what) => {
@@ -504,8 +504,11 @@ fn pressed(c: &mut Commands, pen: &Pen, choice: Choice, kids: &[Entity], lit: bo
 }
 
 /// One of the two ways, as wide as the other.
-fn answer(c: &mut Commands, pen: &Pen, way: Way, label: &str) -> Entity {
-    let rest = pen.look.ink.with_alpha(0.09);
+/// Both look alike: which way a call goes is the player's to say.
+fn answer(c: &mut Commands, pen: &Pen, way: Way, mark: char, label: &str) -> Entity {
+    let rest = pen.look.ink.with_alpha(0.06);
+    let icon = pen.icon(c, mark, 14., tokens::ACCENT);
+    let icon = sized(c, icon, 20.);
     let text = words(
         c,
         label.to_owned(),
@@ -521,14 +524,17 @@ fn answer(c: &mut Commands, pen: &Pen, way: Way, label: &str) -> Entity {
             flex_shrink: 0.,
             margin: UiRect::top(zpx(6.)),
             align_items: AlignItems::Center,
-            justify_content: JustifyContent::Center,
+            column_gap: zpx(8.),
+            padding: UiRect::horizontal(zpx(10.)),
+            border: UiRect::all(px(1)),
             border_radius: BorderRadius::all(zpx(tokens::RADIUS_CONTROL)),
             ..default()
         },
         BackgroundColor(rest),
-        Feel::tinting_to(rest, pen.look.ink.with_alpha(0.2)),
+        BorderColor::all(tokens::ACCENT.with_alpha(0.45)),
+        Feel::tinting_to(rest, pen.look.ink.with_alpha(0.18)),
     ))
-    .add_child(text)
+    .add_children(&[icon, text])
     .id()
 }
 

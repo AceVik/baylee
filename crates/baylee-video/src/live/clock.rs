@@ -56,8 +56,11 @@ impl Clock {
         self.least = least.as_secs_f64().min(MOST);
     }
 
-    /// A picture with this time can be shown from now on.
-    pub fn came(&mut self, now: Instant, at: u64) {
+    /// A picture with this time can be shown from now on. If it is the first
+    /// one of another clock this says what to add to the times of the one
+    /// before, so that they are times of the new one.
+    pub fn came(&mut self, now: Instant, at: u64) -> Option<u64> {
+        let mut apart = None;
         if let Some((began, first)) = self.first {
             let passed = now.saturating_duration_since(began).as_secs_f64();
             let took = passed - ticks(at, first);
@@ -65,8 +68,11 @@ impl Clock {
             if (before - last).abs() < ELSEWHERE && last > 0. {
                 self.add(passed, took);
                 self.last = (passed, at);
-                return;
+                return None;
             }
+            // As if it had been taken when it came.
+            let would = self.last.1.wrapping_add((before * TICKS).round() as u64);
+            apart = Some(at.wrapping_sub(would));
         }
         *self = Self {
             first: Some((now, at)),
@@ -76,6 +82,7 @@ impl Clock {
             least: self.least,
             ..Self::default()
         };
+        apart
     }
 
     fn add(&mut self, passed: f64, took: f64) {
@@ -267,7 +274,7 @@ mod tests {
         }
         let now = begin + Duration::from_secs(2);
         for first in [70_u64, u64::MAX - 80] {
-            clock.came(now, first);
+            assert!(clock.came(now, first).is_some());
             let due = clock.due(now, first).saturating_duration_since(now);
             assert!(due < Duration::from_millis(50), "{due:?}");
         }
@@ -275,7 +282,9 @@ mod tests {
         assert!(late > Duration::from_millis(800), "{late:?}");
         clock.least(Duration::from_millis(90));
         for at in 1..90 {
-            clock.came(now + Duration::from_millis(at * 33), 9_000 + at * 2970);
+            // The same clock, which has gone past its end.
+            let came = clock.came(now + Duration::from_millis(at * 33), 9_000 + at * 2970);
+            assert_eq!(came, None);
         }
         let due = clock.due(now, 9_000 + 89 * 2970);
         let waits = due.saturating_duration_since(now + Duration::from_millis(89 * 33));

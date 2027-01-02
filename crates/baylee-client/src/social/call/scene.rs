@@ -359,8 +359,12 @@ fn set(world: &mut World, scene: &Scene) {
     placed.sheet = match scene.sheet.as_deref() {
         Some("line") => Some(super::Sheet::Line),
         Some("devices" | "microphones") => Some(super::Sheet::Devices),
+        Some("address") => Some(super::Sheet::Address),
         _ => None,
     };
+    // The question stands at a call that rings here and waits to be taken.
+    placed.held = (placed.sheet == Some(super::Sheet::Address))
+        .then_some(super::state::Press::Take { film: false });
     placed.unfolded =
         (scene.sheet.as_deref() == Some("microphones")).then_some(super::state::Kind::Microphone);
 }

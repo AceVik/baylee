@@ -261,6 +261,23 @@ fn the_page_needs_no_gateway() {
     let found = presses(&mut app);
     assert!(found.contains(&act(AccountPress::Export)));
     assert!(!found.contains(&Press::Settings(SettingsPress::AskToDeleteAccount)));
+    // Nor does any other setting that the account keeps.
+    for section in [
+        Section::Graphics,
+        Section::Audio,
+        Section::Notifications,
+        Section::Calls,
+        Section::Controls,
+        Section::Gameplay,
+    ] {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        assert!(state.lobby.token().is_none());
+        crate::settingsui::show(&mut state, section);
+        app.update();
+        app.update();
+        let said = labels(&mut app);
+        assert!(!said.iter().any(|s| s == refused), "{section:?}: {said:?}");
+    }
 }
 
 /// Before sign-in a section on a phone asks for it once, on its first row that

@@ -134,6 +134,8 @@ pub struct Shown {
     pub goes: Option<Flow>,
     /// The other side's.
     pub comes: Option<Flow>,
+    /// How long the last own one took to make, waiting for the card included.
+    pub took: Duration,
 }
 
 /// Counts pictures, a second at a time.
@@ -489,12 +491,17 @@ impl Films {
         if let Some(state) = state {
             self.look(now, talk, &state);
         }
+        let (goes, took) = {
+            let kept = lock(&self.kept);
+            (kept.meter.flow(now), kept.busy)
+        };
         Shown {
             on: self.running.is_some(),
             without: self.without,
             rests,
-            goes: lock(&self.kept).meter.flow(now),
+            goes,
             comes: self.comes.flow(now),
+            took,
         }
     }
 

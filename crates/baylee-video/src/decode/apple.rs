@@ -98,7 +98,7 @@ unsafe extern "C-unwind" fn ready(
     _: CMTime,
 ) {
     // SAFETY: the address `open` handed over, of a box that is dropped only
-    // after the session was invalidated, which waits for this call.
+    // after `drop` has waited for every picture, this one among them.
     let shelf = unsafe { &*shelf.cast::<Mutex<Shelf>>() };
     let mut shelf = shelf.lock().unwrap_or_else(PoisonError::into_inner);
     // SAFETY: on success the picture is alive during this call, or null for

@@ -66,8 +66,8 @@ moves it back into sight (`social/call/hold.rs`).
 would hide much of it. One's own stands small beside it, mirrored, and never
 over a button. In the window and over the whole glass the controls go three
 seconds after the last movement and come back with the next. They stay while
-there is no picture, while something hangs from the call and while the keyboard
-walks it. Their picture turns darker and says so when it has stood still for a
+there is no picture, while the pointer rests on one of them, while something
+hangs from the call and while the keyboard walks it. Their picture turns darker and says so when it has stood still for a
 second and a half.
 
 **The line.** Three bars with a colour each say good, weak or very weak, and the

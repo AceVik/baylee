@@ -234,6 +234,21 @@ struct Came {
     took: u32,
 }
 
+impl Came {
+    fn read(from: &mut impl Read) -> Option<Self> {
+        let name = number(from)?;
+        let mut about = [0; 3];
+        from.read_exact(&mut about).ok()?;
+        let [fate, seen @ ..] = about;
+        Some(Self {
+            name,
+            fate: Fate::of(fate)?,
+            seen: u16::from_be_bytes(seen),
+            took: number(from)?,
+        })
+    }
+}
+
 /// What is said while a video plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Word {
@@ -347,11 +362,25 @@ fn halves(size: (u32, u32)) -> bool {
     fits(size) && size.0.is_multiple_of(2) && size.1.is_multiple_of(2)
 }
 
+/// What was asked for. Nothing else is read, or has memory set aside for it.
+struct Takes<'a> {
+    kinds: &'a [u8],
+    /// Whether a picture may have this size.
+    size: &'a dyn Fn((u32, u32)) -> bool,
+}
+
 impl Answer {
     /// The next one. `spare` is memory that an earlier picture had.
-    fn read(from: &mut impl Read, spare: &mut dyn FnMut() -> Vec<u8>) -> Option<Self> {
+    fn read(
+        from: &mut impl Read,
+        takes: &Takes<'_>,
+        spare: &mut dyn FnMut() -> Vec<u8>,
+    ) -> Option<Self> {
         let mut kind = [0];
         from.read_exact(&mut kind).ok()?;
+        if !takes.kinds.contains(&kind[0]) {
+            return None;
+        }
         let len = number(from)? as usize;
         match kind[0] {
             FACTS if len == 17 => {
@@ -386,7 +415,7 @@ impl Answer {
             PICTURE => {
                 let (play, ms) = (number(from)?, number(from)?);
                 let size = (number(from)?, number(from)?);
-                if !halves(size) || len != 16 + view::bytes(size) {
+                if !halves(size) || !(takes.size)(size) || len != 16 + view::bytes(size) {
                     return None;
                 }
                 let nv12 = exactly(from, len - 16, usize::MAX, spare())?;
@@ -396,7 +425,7 @@ impl Answer {
                 let (play, ms) = (number(from)?, number(from)?);
                 let size = (number(from)?, number(from)?);
                 let place = number(from)? as usize;
-                halves(size).then_some(Self::Placed {
+                (halves(size) && (takes.size)(size)).then_some(Self::Placed {
                     play,
                     ms,
                     size,
@@ -407,24 +436,16 @@ impl Answer {
             TILE => {
                 let at = number(from)?;
                 let size = (number(from)?, number(from)?);
-                if !fits(size) || len != 12 + size.0 as usize * size.1 as usize * 4 {
+                if !fits(size)
+                    || !(takes.size)(size)
+                    || len != 12 + size.0 as usize * size.1 as usize * 4
+                {
                     return None;
                 }
                 let rgba = exactly(from, len - 12, usize::MAX, Vec::new())?;
                 Some(Self::Tile(Tile { at, size, rgba }))
             }
-            CAME if len == 11 => {
-                let name = number(from)?;
-                let mut about = [0; 3];
-                from.read_exact(&mut about).ok()?;
-                let [fate, seen @ ..] = about;
-                Some(Self::Came(Came {
-                    name,
-                    fate: Fate::of(fate)?,
-                    seen: u16::from_be_bytes(seen),
-                    took: number(from)?,
-                }))
-            }
+            CAME if len == 11 => Came::read(from).map(Self::Came),
             SHARE if len == 1 => {
                 let mut share = [0];
                 from.read_exact(&mut share).ok()?;

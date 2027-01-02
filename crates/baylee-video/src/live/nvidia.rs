@@ -649,20 +649,26 @@ impl Coder for Session {
             return Err(missing("a larger size"));
         }
         let anew = aim.size != self.aim.size;
-        self.aim = aim;
+        let before = std::mem::replace(&mut self.aim, aim);
         self.spend();
         let mut change = change::Change::new(change::VERSION);
         let len = self.start.0.len();
         change.0[change::START..change::START + len].copy_from_slice(&self.start.0);
         change.flag(change::ANEW, anew);
         change.flag(change::KEY, anew);
-        self.anew |= anew;
         // SAFETY: a running encoder, and a structure of this version whose
         // inner one holds the address of the settings, which live as long as
         // the session.
-        check("another aim", unsafe {
+        let changed = check("another aim", unsafe {
             (self.driver.calls.change)(self.encoder, (&raw mut change).cast())
-        })
+        });
+        if changed.is_ok() {
+            self.anew |= anew;
+        } else {
+            self.aim = before;
+            self.spend();
+        }
+        changed
     }
 
     fn keeps(&self) -> u8 {

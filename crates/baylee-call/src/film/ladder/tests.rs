@@ -364,13 +364,13 @@ fn a_slow_machine_counts_like_a_narrow_line() {
 #[test]
 fn the_number_of_pictures_goes_down_last() {
     // Even the smallest size is too much for it, for two minutes.
-    let slow = |at, _, signs: &mut Signs| {
-        let busy = if (60_000..180_000).contains(&at) {
-            30
+    let slow = |at, side: Option<u32>, signs: &mut Signs| {
+        let times = (side.unwrap_or(320) / 320).pow(2);
+        signs.busy = if (60_000..180_000).contains(&at) {
+            30 * times * MS
         } else {
-            4
+            100 * times * MS / 1000
         };
-        signs.busy = busy * MS;
     };
     let call = call(|_| 8. * MBIT, 900, slow);
     let first = call.rates.iter().position(|rate| *rate < 30).unwrap();
@@ -379,6 +379,22 @@ fn the_number_of_pictures_goes_down_last() {
     assert!(call.rates.iter().all(|rate| *rate >= 15));
     assert_eq!(call.rates.last(), Some(&30), "and comes back");
     assert_eq!(call.last(), Some(1920), "{:?}", call.turns);
+}
+
+#[test]
+fn smaller_pictures_are_not_sent_where_they_take_as_long() {
+    // The card has others to serve: most of the time is waiting for it.
+    for (waits, rate) in [(18, 30), (24, 24), (29, 20), (40, 15)] {
+        let slow = move |_, side: Option<u32>, signs: &mut Signs| {
+            let side = u64::from(side.unwrap_or(320));
+            signs.busy = waits * MS + Duration::from_micros(2_000 * side * side / (1920 * 1920));
+        };
+        let call = call(|_| 8. * MBIT, 900, slow);
+        assert_eq!(call.last(), Some(1920), "{waits}: {:?}", call.turns);
+        assert_eq!(call.rates.last(), Some(&rate), "{waits}");
+        assert!(call.share(30, 1280) > 0.95, "{waits}: {:?}", call.turns);
+        assert!(call.later(60) <= 2, "{waits}: {:?}", call.turns);
+    }
 }
 
 #[test]
@@ -455,6 +471,124 @@ fn nobody_gets_more_than_they_show() {
     let mut hidden = signs();
     hidden.theirs.side = 0;
     assert_eq!(ladder.look(Instant::now(), &hidden), Err(Rest::Unseen));
+}
+
+/// The sizes of a camera of 4K on a good line, by what the other side wants to
+/// show, which may go by what it gets.
+fn wanted(seconds: u64, side: impl Fn(u64, Option<u32>) -> u8) -> Call {
+    call(
+        |_| 30. * MBIT,
+        seconds,
+        move |at, now, signs| {
+            signs.camera = (3840, 2160);
+            signs.theirs.side = side(at, now);
+        },
+    )
+}
+
+/// Each change costs a whole picture and some machines a new encoder. So
+/// whoever wants to see large and small in turn gets fewer and fewer of them.
+#[test]
+fn wishes_for_another_size_are_not_followed_for_ever() {
+    let in_turn = |call: &Call, name: &str| {
+        let minute = |minute: u64| {
+            let here = |turn: &&(u64, _)| turn.0 / 60_000 == minute;
+            call.turns.iter().filter(here).count()
+        };
+        let minutes: Vec<_> = (0..20).map(minute).collect();
+        println!("{name}: {minutes:?}");
+        assert!(minutes.iter().all(|turns| *turns <= 20), "{name}");
+        let late = minutes[10..].iter().sum::<usize>();
+        assert!(late <= 20, "{name}: {late} in the last ten minutes");
+    };
+    for period in [500, 1500, 2100, 2500, 4000, 8000, 20_000, 45_000] {
+        let call = wanted(1200, |at, _| if at / period % 2 == 0 { 240 } else { 20 });
+        in_turn(&call, &format!("every {period} ms"));
+    }
+    // Something else is wanted as soon as the last wish came true.
+    let large = std::cell::Cell::new(true);
+    let call = wanted(1200, move |_, now| {
+        match now {
+            Some(3840) => large.set(false),
+            Some(..=320) => large.set(true),
+            _ => {}
+        }
+        if large.get() { 240 } else { 20 }
+    });
+    in_turn(&call, "always the other one");
+    // And one step of it after the other.
+    let goes = std::cell::Cell::new((0, 1));
+    let call = wanted(1200, move |_, now| {
+        let (at, way) = goes.get();
+        let (side, _) = SIZES[at as usize];
+        if now == Some(side) {
+            let way = match at {
+                0 => 1,
+                7 => -1,
+                _ => way,
+            };
+            goes.set((at + way, way));
+        }
+        (side / 16) as u8
+    });
+    in_turn(&call, "step by step");
+}
+
+#[test]
+fn a_window_that_somebody_drags_soon_has_its_size() {
+    let call = wanted(120, |at, _| match at {
+        // For some seconds it goes all ways.
+        40_000..44_000 => [200, 120, 50, 30, 40, 90, 120, 100][(at / 500 % 8) as usize],
+        // Then it stays at a size, and later fills the screen.
+        44_000..80_000 => 80,
+        _ => 240,
+    });
+    let at = |second: u64| call.sides[(second * 1000 / TICK) as usize];
+    println!("{:?}", call.turns);
+    assert_eq!(at(39), Some(3840));
+    let here = |turn: &&(u64, _)| (40_000..60_000).contains(&turn.0);
+    assert!(call.turns.iter().filter(here).count() <= 3);
+    assert_eq!(at(49), Some(1280));
+    assert_eq!(at(79), Some(1280));
+    // At once as large as the line is known to carry, and the rest soon.
+    assert!(at(82) >= Some(1920));
+    assert_eq!(at(90), Some(3840));
+}
+
+/// What goes into a line that throws things away only pushes out something
+/// else. So for as long as it takes to empty it there is no picture.
+#[test]
+fn a_line_that_overflows_is_left_alone_until_it_is_empty() {
+    let begin = Instant::now();
+    let fine = Signs {
+        spare: 2_000_000,
+        ..signs()
+    };
+    let after = |trip: Duration, loss: f32| {
+        let mut ladder = Ladder::new(begin, Coding::Av1);
+        for at in 0..50 {
+            let now = begin + at * 100 * MS;
+            ladder.look(now, &fine).unwrap();
+            assert!(ladder.turn(now));
+        }
+        let now = begin + 5000 * MS;
+        let full = Signs { loss, trip, ..fine };
+        // Nothing of it changes until the next word of the line.
+        let waits = (0..40).take_while(|at| {
+            let now = now + at * 20 * MS;
+            ladder.look(now, &full).unwrap();
+            !ladder.turn(now)
+        });
+        waits.count() * 20
+    };
+    // What waits for 260 ms is gone after that time, less what one picture
+    // may have before it.
+    let empties = after(300 * MS, 0.2);
+    assert!((160..=260).contains(&empties), "{empties}");
+    // A long way alone is no such line, and neither are losses alone.
+    assert_eq!(after(300 * MS, 0.), 0);
+    assert_eq!(after(40 * MS, 0.2), 0);
+    assert_eq!(after(160 * MS, 0.2), 0);
 }
 
 #[test]
