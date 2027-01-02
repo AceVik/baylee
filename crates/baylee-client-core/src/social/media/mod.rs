@@ -6,7 +6,7 @@ use super::{Attachment, Body};
 pub use central_api::chat_media::{self as api, Kind};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-pub use stream::{MAX_PLAIN, Sealed, sealed_len};
+pub use stream::{Sealed, most, sealed_len};
 pub use transfer::{Failure, Transfer};
 use zeroize::{Zeroize, Zeroizing};
 
@@ -43,6 +43,16 @@ impl Pictures {
     }
 }
 
+/// The longest side of a still picture: a 4K frame, or a photograph of twelve
+/// megapixels.
+pub const MAX_SIDE: u32 = 4096;
+/// The longest side of a moving one.
+pub const MAX_MOVING_SIDE: u32 = 1280;
+/// The longest pass through a moving picture.
+pub const MAX_MS: u32 = 60_000;
+/// The shortest one of its frames stands, on average.
+pub const MIN_FRAME_MS: u32 = 30;
+
 /// Dimensions and a tiny preview. Kind number 3 is reserved by Central.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -53,8 +63,10 @@ pub struct Description {
     pub width: u32,
     /// Pixel height.
     pub height: u32,
-    /// Duration, zero for pictures.
+    /// Duration, zero for a still picture.
     pub ms: u32,
+    /// Pictures that follow each other, one for a still, none for a sound.
+    pub frames: u32,
     /// Row-major RGB samples for a picture or the bars of a recording.
     pub preview: Vec<u8>,
 }
@@ -64,13 +76,21 @@ impl Description {
     pub fn valid(&self) -> bool {
         match self.what {
             Kind::Picture => {
-                (1..=2048).contains(&self.width)
-                    && (1..=2048).contains(&self.height)
-                    && self.ms == 0
+                let still = self.frames == 1;
+                let side = if still { MAX_SIDE } else { MAX_MOVING_SIDE };
+                let times = self.frames.saturating_mul(MIN_FRAME_MS)..=MAX_MS;
+                (1..=side).contains(&self.width)
+                    && (1..=side).contains(&self.height)
+                    && if still {
+                        self.ms == 0
+                    } else {
+                        self.frames > 1 && times.contains(&self.ms)
+                    }
                     && self.preview.len() == 36
             }
             Kind::Voice => {
-                self.width == 0
+                self.frames == 0
+                    && self.width == 0
                     && self.height == 0
                     && (1..=voice::MAX_MS).contains(&self.ms)
                     && self.preview.len() == voice::BARS
@@ -119,7 +139,7 @@ impl Media {
         self.id[6] >> 4 == 7
             && self.id[8] >> 6 == 2
             && self.description.valid()
-            && sealed_len(self.len).is_some()
+            && sealed_len(self.description.what, self.len).is_some()
     }
 
     /// The capability for the fixed download route.
@@ -131,7 +151,8 @@ impl Media {
     }
 
     /// Build a separate report, never a copy of the message or its keys.
-    pub fn report(&self, note: String, share: bool) -> Option<api::Request> {
+    /// `copy` is what the reporter agreed to show an administrator.
+    pub fn report(&self, note: String, copy: Option<&[u8]>) -> Option<api::Request> {
         if note.trim().is_empty() || note.chars().count() > 4000 {
             return None;
         }
@@ -140,10 +161,13 @@ impl Media {
             id: self.id,
             secret: self.download().secret,
             note,
-            evidence: share.then_some(api::Evidence {
-                bytes: self.len,
-                sha256: self.sha256,
-            }),
+            evidence: match copy {
+                Some(copy) => Some(api::Evidence {
+                    bytes: u32::try_from(copy.len()).ok()?,
+                    sha256: Sha256::digest(copy).into(),
+                }),
+                None => None,
+            },
         })
     }
 

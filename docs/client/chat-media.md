@@ -19,42 +19,52 @@ no blocked pair known to the client. A public channel, a table, a team
 and a guest have no file controls. Switching tabs cannot redirect an upload.
 
 On a desktop you can also paste a picture or drop a file on chat. The
-picker reads at most 40,000,000 bytes. It accepts PNG, JPEG, still WebP
-and the first frame of a GIF. The limit is 50 million pixels. The worker
-applies EXIF orientation, fits the longer edge to 2,048 pixels and
-discards the file. The editor uses the same source rectangle as the
-encoder. **Crop** opens a frame on the picture itself: pull its corners
-and sides, carry it from the inside, or choose 1:1, 4:3 or 16:9. The
-arrow keys move it, **+** and **−** or Shift with an arrow size it, and
-Enter keeps it. **Escape** goes one step back.
+picker reads at most 40,000,000 bytes: PNG, JPEG, WebP, GIF and AVIF, still
+or moving, up to 64 million pixels. EXIF orientation and the colour profile
+are applied. A still keeps up to 4,096 pixels on its longer edge, a moving
+one 1,280 pixels and its first minute. **Crop** opens a frame on the picture
+itself: pull its corners and sides, carry it from the inside, or choose 1:1,
+4:3 or 16:9. The arrow keys move it, **+** and **−** or Shift with an arrow
+size it, and Enter keeps it. **Escape** goes one step back. The cut and the
+turn also work on a moving picture.
 
-Only newly encoded pixels go into a message. Opaque pictures use JPEG
-at qualities 90, 80, 68, 54 and 40 until the file fits. Pictures with
-transparency use lossless WebP, and what cannot be seen in them goes out black. If necessary the worker reduces both
-sides to three quarters and tries again. Neither encoder receives the
-original file name, camera, date or location.
+Everything goes out as AVIF, coded on the sender's device
+(`baylee_avif::picture`). The encoder judges its own result against the
+original and looks for the smallest file whose loss nobody sees. Moving
+pictures run at no more than 30 frames a second, and the dither of a GIF is
+smoothed first, since it costs most of the bytes and carries nothing. If
+the file is still over 8 MiB, both sides go to three quarters and it starts
+again. Only pixels reach the encoder, never the file's name, camera, date or
+place. What is cut away or fully transparent does not go out either.
 
 **Chat & privacy** defaults to **Ask**. The first impression is a blurred
 grid of twelve colours. **Show** fetches this picture. The line under the
 last picture that waits allows future pictures from this contact; that
 choice ends when the friendship does. **Automatic** fetches visible
-pictures. **Never** leaves their words. A received file is decoded only
-if it is one of the two kinds the client itself sends: JPEG, or lossless
-WebP. A file that fails for now offers another try.
+pictures. **Never** leaves their words. A received file is read only if it is
+exactly what this client writes: the reader builds the header that the
+message's size, frames and duration call for and wants the same bytes. A file
+that fails for now offers another try.
+
+A moving picture plays in its line while it is on the glass, at most three at
+once, and rests while the window is in the background. With reduced motion
+the lines show the first frame, and it plays when you open it.
 
 Press a picture and it has the whole window. The wheel, two fingers and a
 double click bring it nearer about the pointer, a drag carries it, and
 the arrows go to the next picture of the conversation that was opened.
-A press beside it closes it. Saving writes a new PNG in Downloads with a
-name chosen here. Copying puts a PNG on the desktop clipboard. Both
-actions are explicit.
+A press beside it closes it. Saving writes a PNG in Downloads with a name
+chosen here, and a moving picture as the AVIF it came in. Copying puts a PNG
+on the desktop clipboard. Both actions are explicit.
 
 The sender can withdraw the stored file for everyone. This stops further
 downloads. It cannot take back copies already opened or saved. The recipient can send a note about the delivery, from the picture or from the line's own menu, also without having opened the file. The report uses the local
 inbox sequence, file ID and access secret. The question about including
-the decrypted picture starts at **No**. Only **Yes** adds the length and
-digest to the report and sends the opened file with the returned report
-ID. Failure of that second step leaves the report in place.
+the decrypted picture starts at **No**. Only **Yes** adds a copy's length and
+digest to the report and sends that copy with the returned report ID. A
+picture goes as a JPEG of at most 2,048 pixels, and a moving one as a sheet of
+up to 16 frames from its first to its last, so the reports' desk needs no
+video decoder. A recording goes as it came. Failure of that second step leaves the report in place.
 
 ## Voice messages
 
@@ -70,14 +80,16 @@ the audio input entitlement and localised microphone usage descriptions.
 If access is denied, the bar points to the device's privacy settings.
 No automatic retry opens an input device.
 
-The input worker mixes channels to mono and converts the device rate
-to 24,000 samples a second. Recording ends after two minutes at the latest.
-The microphone closes before review. Listen to the recording, cancel it
-or send it through the same file service as a picture.
+The input worker mixes channels to mono and converts the device rate to
+48,000 samples a second. Noise is taken out and the loudness is brought to
+the same level for everybody (`baylee-audio`). The game's sounds are mute
+while you record and quiet while a message plays. Recording ends after five
+minutes at the latest. The microphone closes before review. Listen to the
+recording, cancel it or send it through the same file service as a picture.
 
 A recording is fetched when you first play it, and playback starts only on a press. Press a point on the loudness line
 to play from there. Change between 1×, 1.5× and 2× with the speed
-button. Starting a second message stops the first. A dot marks a
+button; the voice keeps its pitch. Starting a second message stops the first. A dot marks a
 received message until playback begins in this session. **Chat & privacy**
 has a separate volume for voice messages. The line's menu opens the same withdrawal and report actions as a picture's.
 
@@ -87,11 +99,13 @@ The existing sealed message contains the translated word in brackets
 and an optional caption in `text`. Its `attachment` has `kind` equal to
 `media`, a UUIDv7 `id` in network order, `key`, `secret`, `len`, `sha256`
 and a `description`. Byte strings are JSON arrays. The description holds
-`what`, `width`, `height`, `ms` and `preview`. A `picture` has zero duration
-and 4 × 3 RGB triples in row order (36 bytes). A `voice` has zero width
-and height, its duration rounded up to whole milliseconds and 48 peaks.
-Each peak is the maximum absolute sample in that part of the recording
-divided by 128, rounded down and capped at 255. The preview budget is 64
+`what`, `width`, `height`, `ms`, `frames` and `preview`. A still `picture`
+has one frame and no duration. A moving one has 2 to 2,000 frames, at most
+60,000 ms and at least 30 ms a frame on average. The preview of both is 4 × 3
+RGB triples in row order (36 bytes). A `voice` has zero width, height and
+frames, its duration rounded up to whole milliseconds and 48 levels. Each is
+the loudness of that part of the recording, from −50 dB (0) to −8 dB (255).
+The preview budget is 64
 bytes. The complete JSON body, including escaping, fits in 4,096 bytes.
 A reader that ignores the attachment still shows the text. A received
 sequence number is taken from the inbox and kept in the encrypted
@@ -113,31 +127,41 @@ The digest in the message is SHA-256 of the unpadded encoded file.
 | Key bytes 00 through 1f, access bytes 20 through 3f, prefix 40 through 52, picture bytes 61 62 63 | Associated data `010100000003`, nonce suffix `0000000001` |
 | Same input | Sealed length 65,571, SHA-256 `3f8d1162f3ed951b65b2c9cca450ff8fd49df714b92282f9e484b340466885e9` |
 | Plain lengths 65,536 and 65,537 | Sealed lengths 65,571 and 131,123 |
-| Plain length 2,031,616 (31 segments) | Sealed length 2,032,131 |
+| Picture of 8,323,072 bytes (127 segments) | Sealed length 8,325,123 |
+| Voice message of 2,031,616 bytes (31 segments) | Sealed length 2,032,131 |
 | One more byte | Refused before sealing |
 
 The smallest sealed file exceeds Central's 1,024-byte minimum. The
-largest fits in 2 MiB. The upload prefix is Central's 69-byte
+largest fits in 8 MiB for a picture and 2 MiB for a recording. The upload prefix is Central's 69-byte
 `chat_media::Upload` announcement with the sealed length, SHA-256 of
 the sealed bytes and SHA-256 of the access secret. A download posts the
 16-byte ID and 32-byte secret in its body. Both routes use the native
 session and Central's protocol header. Neither follows redirects.
 
-### Voice format and vector
+### Voice format
 
-The unsealed file starts with the four ASCII bytes `BVCM`, version byte
-1 and a little-endian 32-bit sample count from 1 to 2,880,000. Samples
-are signed 16-bit mono at 24 kHz. Each block contains 481 samples except
-the last, which may be shorter. The first sample is the little-endian
-predictor, followed by an IMA ADPCM step index from 0 to 88 and a zero
-reserved byte. The remaining samples are standard four-bit IMA ADPCM
-codes, low nibble first. A spare high nibble is zero. The first index is
-zero and the encoder carries the final index into the next header.
-Each full block is 244 bytes and can be decoded independently.
+The unsealed file is Ogg Opus: one stream, mono, 48 kHz, about 40 kbit/s, and
+28 where a long recording would not fit otherwise. The header carries the
+encoder's delay and the last page the exact end, so a recording comes back
+with as many samples as went in. The reader takes one such stream of at most
+five minutes, and its length must match the declared duration.
 
-For PCM `0, 1, 1, 0, 0` the complete file in hexadecimal is
-`42 56 43 4d 01 05 00 00 00 00 00 00 00 01 09`. Decoding gives
-the same five samples and a declared duration of 1 ms.
+## The process that reads files
+
+On a desktop no picture is decoded or coded in the client itself. It starts
+its own executable again as `--chat-picture`, with no environment, and hands
+over one order and one file on standard input
+(`crates/baylee-client/src/social/media/worker/native/apart.rs`). Frames or the finished
+file come back on standard output. The client ends the process when the work
+is called off, when nobody looks any more, or when an answer takes 40
+seconds. A moving picture is never held in memory as a whole: two frames wait
+in front of the one on the glass, and the full pipe makes the process rest.
+
+The codecs are safe Rust on every platform. A phone starts no second process,
+so the same code runs there on a thread of its own.
+
+What comes back is checked like a stranger's answer: frame sizes against the
+order, and a finished picture by the reader that the other side will use.
 
 ## Delivery and storage
 
@@ -166,10 +190,9 @@ Central normally keeps a sealed file for 30 days.
 
 A worker checks the exact response length, every tag, padding, plaintext
 length and digest before any decoder. It checks the header against the
-declared dimensions before allocating pixels, sets decoder limits (2,048
-per side and 32 MiB for received pictures) and checks the output again.
-Only single JPEG or static WebP pictures are accepted. A failed line
-gets an explanation and no automatic second decode.
+declared dimensions, frames and duration before allocating pixels, and the
+decoder refuses a picture of any other size in the middle of a stream. A
+failed line gets an explanation and no automatic second decode.
 
 | Input | Check |
 | --- | --- |
@@ -178,9 +201,10 @@ gets an explanation and no automatic second decode.
 | Incorrect final flag | Final nonce derived from the declared length |
 | Correct size but changed digest | SHA-256 before decoding |
 | Highly compressed picture with excessive dimensions | Pixel and allocation limits before decoding |
-| Different declared dimensions | Header and output must agree with the message |
+| Different dimensions, frame count or duration | Header and output must agree with the message |
+| Any other AVIF, or another format | Refused, since only this client's own header is read |
 | Oversized voice sample count or different duration | Refuse before allocating samples, including when the byte count disagrees |
-| Damaged voice block | Check step index, reserved byte and final nibble. A predictor never depends on earlier decoded blocks |
+| Damaged recording | Every Ogg page has its checksum, and the Opus decoder is safe Rust |
 | Another file's ID with this access secret | Unavailable, never accepted on length alone |
 
 ## Offline scenes
@@ -189,5 +213,7 @@ After **Play offline** in a development client, send
 `{"chat_media":"picture"}` to `POST /seed`. Other values are `blurred`,
 `sending`, `failed`, `gone`, `broken`, `sheet`, `crop`, `full`, `voice`,
 `recording`, `listen` and `refused`. The optional `query` supplies the
-caption. The landscape and audio samples are synthetic. These scenes
+caption, and `file` names a picture or GIF of this machine that takes the
+place of the synthetic landscape. Both go through the encoder, the seal and
+the decoder. The audio samples are synthetic. These scenes
 use no account, file service or microphone.

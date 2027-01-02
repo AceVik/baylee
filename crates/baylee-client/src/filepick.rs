@@ -47,7 +47,7 @@ impl Kind {
     const fn endings(self) -> &'static [&'static str] {
         match self {
             Self::Picture => &["png", "jpg", "jpeg", "webp"],
-            Self::Chat => &["png", "jpg", "jpeg", "webp", "gif"],
+            Self::Chat => &["png", "jpg", "jpeg", "webp", "gif", "avif", "apng"],
             Self::Deck => &["txt", "dek", "dec", "csv", "json"],
         }
     }

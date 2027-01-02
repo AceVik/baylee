@@ -1,8 +1,8 @@
 //! What is kept of a picture. The encoder takes it in the source's own
 //! pixels. The stage shows and changes it as the picture is seen, after its
 //! quarter turns.
+use super::pictures::Cut;
 use bevy::math::{IVec2, Rect, Vec2};
-use image::{RgbaImage, imageops};
 
 /// A step the buttons and the keys take.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -29,7 +29,7 @@ pub(super) struct Edit {
 }
 
 /// A count of pixels as the layout counts.
-#[allow(clippy::cast_precision_loss)] // A side is at most 2048.
+#[allow(clippy::cast_precision_loss)] // A side is at most 4096.
 pub(super) fn count(n: u32) -> f32 {
     n.min(1 << 16) as f32
 }
@@ -210,13 +210,14 @@ impl Edit {
         }
     }
 
-    pub fn apply(self, image: &RgbaImage) -> RgbaImage {
-        let area = imageops::crop_imm(image, self.x, self.y, self.w, self.h).to_image();
-        match self.turns {
-            1 => imageops::rotate90(&area),
-            2 => imageops::rotate180(&area),
-            3 => imageops::rotate270(&area),
-            _ => area,
+    /// What the encoder takes of the picture.
+    pub fn cut(self) -> Cut {
+        Cut {
+            x: self.x,
+            y: self.y,
+            w: self.w,
+            h: self.h,
+            turns: self.turns,
         }
     }
 }
@@ -224,6 +225,7 @@ impl Edit {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use image::RgbaImage;
 
     const SIZE: (u32, u32) = (120, 80);
 
@@ -241,7 +243,7 @@ mod tests {
         for turns in 0..4u8 {
             assert_eq!(edit.turns, turns);
             let whole = Edit { ..Edit::all(SIZE) };
-            let turned = Edit { turns, ..whole }.apply(&image);
+            let turned = Edit { turns, ..whole }.cut().apply(&image);
             let (x, y, _) = turned
                 .enumerate_pixels()
                 .find(|(_, _, p)| p[3] == 255)
@@ -250,7 +252,7 @@ mod tests {
             let at = Vec2::new(count(x), count(y));
             let mut frame = edit;
             frame.keep(SIZE, Rect::from_corners(at - 2., at + 3.));
-            let kept = frame.apply(&image);
+            let kept = frame.cut().apply(&image);
             assert_eq!(kept.dimensions(), (5, 5), "{turns}");
             assert_eq!(kept.get_pixel(2, 2)[3], 255, "{turns}");
             assert_eq!(frame.seen(SIZE), Rect::from_corners(at - 2., at + 3.));

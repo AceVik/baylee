@@ -307,6 +307,13 @@ outputs must not be used to train AI models. The untouched downloads are in
 art/baylee/score/source/; docs/legal.md section 5 is authoritative. They are
 decoded by opus-decoder (MIT OR Apache-2.0).
 
+Noise suppression (1 January 2027): crates/baylee-audio/models/dfn3.bin holds
+the trained weights of DeepFilterNet3, Copyright (c) 2021-present Hendrik
+Schröter (https://github.com/Rikorose/DeepFilterNet), licensed MIT OR
+Apache-2.0. They were converted to this project's own layout and partly
+rounded to eight bits (crates/baylee-audio/examples/pack_dfn3.rs). The program
+that runs them was written for this project.
+
 Adventure (13–14 December 2026). Created in collaboration with ElevenLabs
 (https://elevenlabs.io). The spoken lines, ambient effects and instrumental
 music are AI-generated. ElevenLabs provided the speech, effects and the

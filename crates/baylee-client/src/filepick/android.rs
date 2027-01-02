@@ -79,7 +79,13 @@ const fn types(kind: Kind) -> (&'static str, &'static [&'static str]) {
         Kind::Picture => ("image/*", &["image/png", "image/jpeg", "image/webp"]),
         Kind::Chat => (
             "image/*",
-            &["image/png", "image/jpeg", "image/webp", "image/gif"],
+            &[
+                "image/png",
+                "image/jpeg",
+                "image/webp",
+                "image/gif",
+                "image/avif",
+            ],
         ),
         Kind::Deck => ("*/*", &[]),
     }

@@ -1,5 +1,5 @@
 //! STREAM-BE32 with a 19-byte prefix. The final flag is derived from the exact length.
-use super::{Description, Media, api};
+use super::{Description, Kind, Media, api};
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, KeyInit, Payload},
@@ -10,12 +10,23 @@ use zeroize::Zeroizing;
 
 const BLOCK: u32 = 65_536;
 const PREFIX: usize = 19;
-/// A 32nd full segment would take the sealed file past 2 MiB.
-pub const MAX_PLAIN: u32 = 31 * BLOCK;
+
+/// The most bytes of a file of this kind. One more full block would take the
+/// sealed file past the service's bound: 8 MiB for a picture, 2 MiB for a
+/// recording.
+#[must_use]
+pub const fn most(what: Kind) -> u32 {
+    match what {
+        Kind::Picture => 127 * BLOCK,
+        Kind::Voice => 31 * BLOCK,
+        Kind::Video => 0,
+    }
+}
 
 /// Exact wire size for a nonempty file within the publication budget.
-pub fn sealed_len(len: u32) -> Option<u32> {
-    (1..=MAX_PLAIN)
+#[must_use]
+pub fn sealed_len(what: Kind, len: u32) -> Option<u32> {
+    (1..=most(what))
         .contains(&len)
         .then(|| 19 + len.div_ceil(BLOCK) * (BLOCK + 16))
 }
@@ -99,7 +110,7 @@ impl Sealed {
         mut input: impl Read,
         random: &[u8; 83],
     ) -> Option<Self> {
-        let total = sealed_len(len)?;
+        let total = sealed_len(description.what, len)?;
         if !description.valid() {
             return None;
         }

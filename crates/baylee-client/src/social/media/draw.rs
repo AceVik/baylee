@@ -422,14 +422,18 @@ pub(super) fn refresh(
             && last_waiting(m, files, key, sender);
         let stamp = (files.lines, allowed, show, always, lang);
         let rect = Rect::from_center_size(pos.translation, node.size());
-        if ui.media_ready
-            && allowed
-            && (asked || !sound)
+        let looked_at = allowed
             && visible.get()
             && ui.sheet.is_none()
             && clip
                 .and_then(crate::shellkit::clip_bounds)
-                .is_none_or(|bounds| !bounds.intersect(rect).is_empty())
+                .is_none_or(|bounds| !bounds.intersect(rect).is_empty());
+        if looked_at && file.description.frames > 1 {
+            files.sees(key);
+        }
+        if ui.media_ready
+            && looked_at
+            && (asked || !sound)
             && let Some(bridge) = &host.central
         {
             files.read(&bridge.handle, key, file);
@@ -660,7 +664,7 @@ impl Files {
         let p = &self.page;
         self.task.is_some()
             || p.picking
-            || matches!(p.transfer, Transfer::Sealing | Transfer::Sending(..))
+            || matches!(p.transfer, Transfer::Sealing(_) | Transfer::Sending(..))
     }
 
     /// What went wrong or what was done, in the sheet's own words.
@@ -909,10 +913,13 @@ impl Files {
         let word = |p: P| p.text(lang);
         let Some(key) = &page.line else { return };
         let held = self.history.get(key);
-        let small = held.filter(|v| v.samples.is_none()).map(|view| {
-            let (w, h) = view.pixels.dimensions();
-            tile(c, view.tile.clone(), fitted(w, h) * 0.5)
-        });
+        let small =
+            held.filter(|v| v.samples.is_none())
+                .zip(line(m, key))
+                .map(|(view, (file, _))| {
+                    let d = &file.description;
+                    tile(c, view.tile.clone(), fitted(d.width, d.height) * 0.5)
+                });
         if let Some(phrase) = self.said() {
             kids.push(sheet::words(
                 c,

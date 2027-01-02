@@ -1,13 +1,24 @@
-//! Development pictures use a synthetic landscape and a memory-only conversation.
+//! Development pictures in a memory-only conversation: a synthetic landscape,
+//! or a file of this machine. Both take the whole way of a real one, through
+//! the encoder, the seal and the decoder.
 use super::{
     ChatUi, ConvId, Failure, Files, LineKey, LobbyState, Opened, P, Page, Sealed, Sheet,
     SocialHost, Transfer, api,
     edit::{Change, Edit},
-    picture, sized,
+    film_image,
+    pictures::small,
+    sized,
+    worker::{
+        Reel,
+        apart::{self, Order},
+    },
 };
 use crate::social::{now_ms, window};
 use baylee_client_core::social::media::voice as codec;
-use baylee_client_core::social::{ChatView, Intent};
+use baylee_client_core::social::{
+    ChatView, Intent,
+    media::{Description, most},
+};
 use bevy::prelude::*;
 use image::{Rgba, RgbaImage};
 use std::sync::Arc;
@@ -27,6 +38,37 @@ struct Scene {
     chat_media: String,
     #[serde(default)]
     query: String,
+    /// A picture of this machine instead of the landscape.
+    #[serde(default)]
+    file: Option<std::path::PathBuf>,
+}
+
+/// The file behind a scene, as somebody would have chosen it.
+fn chosen(scene: &Scene) -> Option<Arc<Vec<u8>>> {
+    if let Some(path) = &scene.file {
+        return std::fs::read(path).ok().map(Arc::new);
+    }
+    let mut png = std::io::Cursor::new(Vec::new());
+    landscape()
+        .write_to(&mut png, image::ImageFormat::Png)
+        .ok()?;
+    Some(Arc::new(png.into_inner()))
+}
+
+/// Made as it would be sent.
+fn coded(file: &Arc<Vec<u8>>, size: (u32, u32)) -> Option<(Description, Vec<u8>)> {
+    let limit = most(api::Kind::Picture) as usize;
+    let cut = Edit::all(size).cut();
+    let made = apart::made(file.clone(), cut, limit, &|_| (), || false)?;
+    let about = Description {
+        what: api::Kind::Picture,
+        width: made.size.0,
+        height: made.size.1,
+        ms: made.ms,
+        frames: u32::try_from(made.frames).ok()?,
+        preview: made.preview,
+    };
+    Some((about, made.bytes))
 }
 
 fn landscape() -> RgbaImage {
@@ -78,21 +120,24 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
             conv: conv.clone(),
             id: uuid::Uuid::now_v7().to_string(),
         };
-        let pixels = landscape();
+        let Some(file) = chosen(&scene) else { return };
+        let Some((pixels, moves)) = apart::first(Order::Open, file.clone(), || false) else {
+            return;
+        };
         let sound = matches!(
             scene.chat_media.as_str(),
             "voice" | "listen" | "recording" | "refused"
         );
         let samples = sound.then(synthetic);
-        let (word, description) = if let Some(samples) = &samples {
-            let Some((info, _)) = codec::encode(samples) else {
-                return;
-            };
-            (P::VoiceMessage, info)
+        let (word, made) = if let Some(samples) = &samples {
+            (P::VoiceMessage, codec::encode(samples))
         } else {
-            (P::MediaPicture, picture::describe(&pixels))
+            (P::MediaPicture, coded(&file, pixels.dimensions()))
         };
-        let Some(encoded) = Sealed::new(description.clone(), b"fixture") else {
+        let Some((description, bytes)) = made else {
+            return;
+        };
+        let Some(encoded) = Sealed::new(description.clone(), &bytes) else {
             return;
         };
         let Some(media) = encoded.stored(api::Stored {
@@ -101,19 +146,40 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
         }) else {
             return;
         };
+        let seen = media.clone();
         let Some(body) = media.body(word.text(lang), &scene.query) else {
             return;
         };
         let Some(mut images) = world.get_resource_mut::<Assets<Image>>() else {
             return;
         };
-        let texture = images.add(sized(&pixels));
+        let (dims, tile) = (pixels.dimensions(), |side| {
+            let order = Order::show(&description, side);
+            apart::first(order, Arc::new(bytes.clone()), || false)
+        });
+        let side = if moves { small(dims) } else { super::TILE };
+        let Some((little, _)) = tile(side).filter(|_| !sound).or(Some(default())) else {
+            return;
+        };
+        let texture = images.add(if moves {
+            film_image(little.dimensions(), little.into_raw())
+        } else {
+            sized(&little)
+        });
+        let whole = images.add(if moves {
+            film_image(dims, pixels.as_raw().clone())
+        } else {
+            sized(&pixels)
+        });
         let mut files = Files::default();
         let mut sheet = None;
         let mut page = Page {
-            source: Some(Arc::new(pixels.clone())),
-            image: Some(texture.clone()),
-            edit: Edit::all(pixels.dimensions()),
+            source: Some(Arc::new(pixels)),
+            image: Some(whole),
+            own: true,
+            dims,
+            moves,
+            edit: Edit::all(dims),
             ..default()
         };
         match scene.chat_media.as_str() {
@@ -123,7 +189,6 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
                     Opened {
                         samples: samples.map(Arc::new),
                         at: now_ms(),
-                        pixels: default(),
                         tile: default(),
                         cipher: Arc::new(encoded.bytes),
                     },
@@ -151,6 +216,8 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
             }
             "sheet" | "crop" | "sending" | "failed" => {
                 page.target = Some(conv.clone());
+                page.reel = moves.then(|| Reel::chosen(file.clone())).flatten();
+                page.file = Some(file);
                 page.input = baylee_client_core::textbuf::TextBuffer::new(&scene.query);
                 page.transfer = match scene.chat_media.as_str() {
                     "sending" => Transfer::Sending(62, 100),
@@ -159,26 +226,28 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
                 };
                 if scene.chat_media == "crop" {
                     page.crop = true;
-                    page.edit
-                        .change(pixels.dimensions(), Change::Ratio(Some((1, 1))));
+                    page.edit.change(dims, Change::Ratio(Some((1, 1))));
                 }
                 files.page = page;
                 sheet = Some(Sheet::Media);
             }
             "picture" | "full" | "report" => {
                 files.once.insert(key.clone());
+                let sealed = Arc::new(encoded.bytes);
                 files.keep(
                     key.clone(),
                     Opened {
                         samples: None,
                         at: now_ms(),
-                        pixels: Arc::new(pixels),
                         tile: texture,
-                        cipher: Arc::new(encoded.bytes),
+                        cipher: sealed.clone(),
                     },
                 );
                 if scene.chat_media != "picture" {
                     page.line = Some(key.clone());
+                    page.reel = moves
+                        .then(|| Reel::received(seen, sealed, u32::MAX))
+                        .flatten();
                     page.report = scene.chat_media == "report";
                     files.page = page;
                     sheet = Some(Sheet::Media);

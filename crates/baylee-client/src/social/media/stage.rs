@@ -44,7 +44,7 @@ struct Laid {
 }
 
 fn laid(room: Vec2, page: &Page, rim: f32) -> Option<Laid> {
-    let size = page.source.as_ref()?.dimensions();
+    let size = page.source.as_ref().map(|_| page.size())?;
     let whole = Rect::from_corners(Vec2::ZERO, page.edit.room(size));
     let seen = page.edit.seen(size);
     let shown = if page.crop { whole } else { seen };
@@ -325,7 +325,7 @@ pub(super) fn hold(
     };
     let files: &mut Files = &mut host.bypass_change_detection().files;
     let page = &mut files.page;
-    let (true, Some(size)) = (page.crop, page.source.as_ref().map(|s| s.dimensions())) else {
+    let (true, Some(size)) = (page.crop, page.source.as_ref().map(|_| page.size())) else {
         drags.clear();
         ends.clear();
         page.pull = None;
@@ -371,14 +371,15 @@ pub(super) fn hold(
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Arc, RgbaImage, edit::Edit};
+    use super::super::{Arc, edit::Edit};
     use super::*;
 
     #[test]
     fn the_frame_and_its_shades_cover_the_whole_picture() {
         let size = (400, 200);
         let mut page = Page {
-            source: Some(Arc::new(RgbaImage::new(size.0, size.1))),
+            dims: size,
+            source: Some(Arc::default()),
             edit: Edit::all(size),
             crop: true,
             ..default()

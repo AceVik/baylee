@@ -144,7 +144,7 @@ pub(in crate::social) fn build(
     root: Entity,
 ) {
     let page = &files.page;
-    let (Some(image), Some(source), Some(key)) = (&page.image, &page.source, &page.line) else {
+    let (Some(image), Some(key)) = (&page.image, &page.line) else {
         return;
     };
     let word = |p: P| p.text(lang);
@@ -169,7 +169,7 @@ pub(in crate::social) fn build(
         ..default()
     };
     if page.room != Vec2::ZERO {
-        let size = source_size(source.dimensions());
+        let size = source_size(page.size());
         let r = drawn(page.room, size, page.look.drawn, margins(words.is_some()));
         [node.left, node.top] = [Val::Px(r.min.x), Val::Px(r.min.y)];
         [node.width, node.height] = [Val::Px(r.width()), Val::Px(r.height())];
@@ -278,8 +278,13 @@ fn head(
         (glyph::PLUS, P::MediaNearer, Press::Near(true)),
     ];
     if crate::filepick::takes_drops() && files.task.is_none() {
-        tools.push((glyph::DOWNLOAD, P::MediaSave, Press::Save));
-        tools.push((glyph::COPY, P::CopyButton, Press::Copy));
+        // All of it has to be there first.
+        if files.page.source.is_some() || files.page.moves {
+            tools.push((glyph::DOWNLOAD, P::MediaSave, Press::Save));
+        }
+        if files.page.source.is_some() {
+            tools.push((glyph::COPY, P::CopyButton, Press::Copy));
+        }
     }
     if files.ready {
         tools.push(if mine {
@@ -371,7 +376,7 @@ pub(super) fn look(
         line.and_then(|key| caption(m, key)).is_some()
     });
     let page = &mut host.files.page;
-    let (Some((canvas, node)), Some(source)) = (canvas, &page.source) else {
+    let Some((canvas, node)) = canvas else {
         hand.wheels.clear();
         *hand.span = None;
         return;
@@ -379,7 +384,7 @@ pub(super) fn look(
     let window = node.size() * node.inverse_scale_factor();
     let (bar, foot) = margins(words);
     let space = room(window, bar, foot);
-    let fit = fits(source_size(source.dimensions()), space.size());
+    let fit = fits(source_size(page.size()), space.size());
     let scale = hand.scale.as_deref().map_or(1., |s| s.0);
     let from_middle = |p: Vec2| p / scale - space.center();
     let point = hand
@@ -474,7 +479,7 @@ pub(super) fn lay(
         line.and_then(|key| caption(m, key)).is_some()
     });
     let page = &mut host.files.page;
-    let Some(source) = &page.source else { return };
+    let size = source_size(page.size());
     let window = node.size() * node.inverse_scale_factor();
     if window.min_element() < 1. {
         return;
@@ -494,12 +499,7 @@ pub(super) fn lay(
         (zoom, at) = (look.zoom, look.at);
     }
     look.drawn = (zoom, at);
-    let rect = drawn(
-        window,
-        source_size(source.dimensions()),
-        look.drawn,
-        margins(words),
-    );
+    let rect = drawn(window, size, look.drawn, margins(words));
     for kid in kids {
         if let Ok(mut node) = shown.get_mut(*kid) {
             stand(&mut node, rect);
@@ -509,13 +509,12 @@ pub(super) fn lay(
 
 /// A button or a key brings it nearer or carries it, about the middle.
 pub(super) fn step(page: &mut super::Page, near: Option<bool>, by: Vec2) {
-    let Some(source) = &page.source else { return };
-    if page.room == Vec2::ZERO {
+    if page.room == Vec2::ZERO || page.image.is_none() {
         return;
     }
     let (bar, foot) = margins(false);
     let size = room(page.room, bar, foot).size();
-    let fit = fits(source_size(source.dimensions()), size);
+    let fit = fits(source_size(page.size()), size);
     match near {
         Some(near) => {
             let by = if near { 1.4 } else { 1. / 1.4 };

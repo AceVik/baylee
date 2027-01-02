@@ -2038,6 +2038,7 @@ dependencies = [
  "image",
  "jni 0.22.5",
  "log",
+ "moxcms",
  "naga",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",

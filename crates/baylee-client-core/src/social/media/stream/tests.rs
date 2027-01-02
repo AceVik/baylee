@@ -11,6 +11,7 @@ fn example(input: &[u8]) -> (Sealed, Media) {
             width: 4,
             height: 3,
             ms: 0,
+            frames: 1,
             preview: vec![0; 36],
         },
         u32::try_from(input.len()).unwrap(),
@@ -46,12 +47,15 @@ fn vector_and_padding_boundaries() {
         (1, Some(65571)),
         (65536, Some(65571)),
         (65537, Some(131_123)),
-        (MAX_PLAIN, Some(2_032_131)),
-        (MAX_PLAIN + 1, None),
+        (127 * 65536, Some(8_325_123)),
+        (127 * 65536 + 1, None),
         (u32::MAX, None),
     ] {
-        assert_eq!(sealed_len(n), expected);
+        assert_eq!(sealed_len(Kind::Picture, n), expected);
     }
+    assert_eq!(sealed_len(Kind::Voice, 31 * 65536), Some(2_032_131));
+    assert_eq!(sealed_len(Kind::Voice, 31 * 65536 + 1), None);
+    assert_eq!(sealed_len(Kind::Video, 1), None);
 }
 
 #[test]
@@ -118,6 +122,32 @@ fn fallback_bounds_and_debug() {
 }
 
 #[test]
+fn a_description_says_what_kind_of_picture_it_is() {
+    let picture = |width, height, frames, ms| Description {
+        what: Kind::Picture,
+        width,
+        height,
+        ms,
+        frames,
+        preview: vec![0; 36],
+    };
+    assert!(picture(4096, 3072, 1, 0).valid());
+    assert!(picture(1280, 720, 2, 60).valid() && picture(1, 1, 2000, 60_000).valid());
+    for wrong in [
+        picture(4097, 1, 1, 0),
+        picture(0, 1, 1, 0),
+        picture(9, 9, 1, 40),
+        picture(9, 9, 0, 0),
+        picture(1281, 9, 2, 80),
+        picture(9, 9, 2, 59),
+        picture(9, 9, 2, 60_001),
+        picture(9, 9, u32::MAX, 60_000),
+    ] {
+        assert!(!wrong.valid(), "{wrong:?}");
+    }
+}
+
+#[test]
 fn never_overrides_a_contacts_prior_choice() {
     use crate::social::media::{Pictures, Policy};
     let mut prefs = Pictures::default();
@@ -164,18 +194,16 @@ fn a_foreign_id_with_our_secret_is_unavailable_and_not_retried() {
 #[test]
 fn only_an_inbox_line_can_be_reported_and_evidence_needs_consent() {
     let (_, mut file) = example(b"test");
-    assert!(file.report("note".into(), false).is_none());
+    assert!(file.report("note".into(), None).is_none());
     file.seq = Some(4);
-    assert!(file.report("  ".into(), true).is_none());
-    for share in [false, true] {
-        let api::Request::Report { seq, evidence, .. } = file.report("note".into(), share).unwrap()
+    assert!(file.report("  ".into(), Some(b"copy")).is_none());
+    for copy in [None, Some(b"copy".as_slice())] {
+        let api::Request::Report { seq, evidence, .. } = file.report("note".into(), copy).unwrap()
         else {
             panic!()
         };
         assert_eq!(seq, 4);
-        assert_eq!(evidence.is_some(), share);
-        if let Some(copy) = evidence {
-            assert_eq!(copy.sha256, file.sha256);
-        }
+        let digest = copy.map(|copy| (4, <[u8; 32]>::from(Sha256::digest(copy))));
+        assert_eq!(evidence.map(|e| (e.bytes, e.sha256)), digest);
     }
 }

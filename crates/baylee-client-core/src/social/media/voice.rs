@@ -42,8 +42,7 @@ pub fn millis(samples: usize) -> u32 {
 }
 
 /// Writes a recording, returning its exact description and file.
-// PLATFORM(browser): it records nothing yet (`baylee_audio::recording`).
-#[cfg(not(target_arch = "wasm32"))]
+/// Nothing on a page, which has no recorder yet.
 pub fn encode(samples: &[i16]) -> Option<(Description, Vec<u8>)> {
     if !(1..=MAX_SAMPLES).contains(&samples.len()) {
         return None;
@@ -54,13 +53,14 @@ pub fn encode(samples: &[i16]) -> Option<(Description, Vec<u8>)> {
     let file = [40_000, 28_000]
         .into_iter()
         .filter_map(|bits| recording::write(&sound, bits))
-        .find(|file| file.len() <= super::MAX_PLAIN as usize)?;
+        .find(|file| file.len() <= super::most(Kind::Voice) as usize)?;
     Some((
         Description {
             what: Kind::Voice,
             width: 0,
             height: 0,
             ms: millis(samples.len()),
+            frames: 0,
             preview: bars(samples),
         },
         file,
@@ -101,7 +101,7 @@ mod tests {
             .collect();
         let (_, file) = encode(&noise).expect("a recording");
         assert!(
-            file.len() * 10 < super::super::MAX_PLAIN as usize,
+            file.len() * 10 < super::super::most(Kind::Voice) as usize,
             "{}",
             file.len()
         );

@@ -4,11 +4,12 @@ use super::{Film, allowed, real, undither};
 use crate::Error;
 use std::time::Duration;
 
-const WORK: Work = Work {
+const WORK: Work<'_> = Work {
     threads: 2,
     // Too little for anything but the quickest look.
     time: Duration::ZERO,
     limit: 1 << 20,
+    told: &|_| true,
 };
 
 /// Something with edges, soft places and strong colours, a little further on
@@ -222,6 +223,41 @@ fn a_source_that_breaks_off_or_runs_on_makes_no_picture() {
 }
 
 #[test]
+fn a_film_says_how_far_it_is_and_stops_when_nobody_wants_it() {
+    let heard = std::sync::Mutex::new(Vec::new());
+    let told = |share| {
+        heard.lock().unwrap().push(share);
+        true
+    };
+    moving(
+        film(32, 32, 8, 40),
+        32,
+        32,
+        0,
+        &Work {
+            told: &told,
+            ..WORK
+        },
+    )
+    .unwrap();
+    assert_eq!(*heard.lock().unwrap(), [12, 25, 37, 50, 62, 75, 87, 100]);
+    let tired = |share| share < 30;
+    assert!(
+        moving(
+            film(32, 32, 8, 40),
+            32,
+            32,
+            0,
+            &Work {
+                told: &tired,
+                ..WORK
+            }
+        )
+        .is_err()
+    );
+}
+
+#[test]
 fn a_limit_is_kept_or_the_picture_refused() {
     let noise: Vec<u8> = (0..256 * 256u32)
         .flat_map(|at| {
@@ -251,7 +287,7 @@ fn sizes_that_may_not_be_sent_are_refused() {
     assert!(allowed(4096, 4096, 1, 0) && !allowed(4097, 10, 1, 0) && !allowed(0, 10, 1, 0));
     assert!(!allowed(10, 10, 1, 40) && !allowed(10, 10, 0, 0));
     assert!(allowed(1280, 720, 2, 60) && !allowed(1281, 720, 2, 60));
-    assert!(!allowed(10, 10, 2, 59) && !allowed(10, 10, 1801, 60_000));
+    assert!(!allowed(10, 10, 2, 59) && !allowed(10, 10, 2001, 60_000));
     assert!(!allowed(10, 10, 5, 60_001));
     assert!(still(vec![0; 16], 3, 2, &WORK).is_err());
 }

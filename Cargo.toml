@@ -114,7 +114,7 @@ baylee-companions = { path = "crates/baylee-companions" }
 baylee-package = { path = "crates/baylee-package" }
 baylee-db = { path = "crates/baylee-db" }
 baylee-feedback = { path = "crates/baylee-feedback" }
-baylee-avif = { path = "crates/baylee-avif" }
+baylee-avif = { path = "crates/baylee-avif", default-features = false }
 baylee-media = { path = "crates/baylee-media" }
 baylee-update = { path = "crates/baylee-update" }
 baylee-seat = { path = "crates/baylee-seat" }
@@ -621,6 +621,43 @@ debug-assertions = false
 overflow-checks = false
 
 [profile.dev.package.baylee-avif]
+opt-level = 3
+debug-assertions = false
+overflow-checks = false
+
+# Pictures between players are coded and judged on the sender's device
+# (`baylee_avif::picture`). Without optimisation one takes minutes.
+[profile.dev.package.zenav1-svt-encoder]
+opt-level = 3
+debug-assertions = false
+overflow-checks = false
+
+[profile.dev.package.zenav1-svt-dsp]
+opt-level = 3
+debug-assertions = false
+overflow-checks = false
+
+[profile.dev.package.zenav1-svt-types]
+opt-level = 3
+debug-assertions = false
+overflow-checks = false
+
+[profile.dev.package.rav1d-safe]
+opt-level = 3
+debug-assertions = false
+overflow-checks = false
+
+[profile.dev.package.rav1d-disjoint-mut]
+opt-level = 3
+debug-assertions = false
+overflow-checks = false
+
+[profile.dev.package.fast-ssim2]
+opt-level = 3
+debug-assertions = false
+overflow-checks = false
+
+[profile.dev.package.moxcms]
 opt-level = 3
 debug-assertions = false
 overflow-checks = false

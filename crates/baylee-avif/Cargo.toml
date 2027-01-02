@@ -12,8 +12,12 @@ description = "Bounded AVIF sequences, optional HEVC loops and hardware-accelera
 workspace = true
 
 [features]
-# Making pictures, for the client that sends them. Reading needs none of it.
-encode = ["dep:zenav1-svt-encoder", "dep:zenav1-svt-types", "dep:fast-ssim2"]
+# The crate alone is built and tested with everything; who depends on it says
+# what it wants.
+default = ["encode"]
+# Pictures between players (`src/picture`): reading them, and making them.
+picture = ["dep:rav1d-safe"]
+encode = ["picture", "dep:zenav1-svt-encoder", "dep:zenav1-svt-types", "dep:fast-ssim2"]
 
 [dependencies]
 thiserror.workspace = true
@@ -22,12 +26,11 @@ thiserror.workspace = true
 # in this crate or in the codecs themselves. `rav1d-safe` is rav1d rewritten so
 # that it can forbid it; `zenav1-svt-encoder` a port of SVT-AV1 that does;
 # `fast-ssim2` judges the result.
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rav1d-safe = { version = "0.8.3", default-features = false, features = [
     "bitdepth_8",
     "bitdepth_16",
     "forbid-unsafe",
-] }
+], optional = true }
 zenav1-svt-encoder = { version = "0.2.0", default-features = false, features = ["std"], optional = true }
 zenav1-svt-types = { version = "0.1.0", default-features = false, features = ["std"], optional = true }
 fast-ssim2 = { version = "0.10.1", default-features = false, optional = true }

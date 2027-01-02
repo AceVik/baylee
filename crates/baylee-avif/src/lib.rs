@@ -68,7 +68,7 @@ mod motion;
 ))]
 mod nv12;
 mod packets;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "picture")]
 pub mod picture;
 #[cfg(not(target_arch = "wasm32"))]
 mod player;

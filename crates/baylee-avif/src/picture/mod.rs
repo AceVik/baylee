@@ -36,8 +36,8 @@ use crate::{Bounds, Error};
 pub const MAX_SIDE: u32 = 4096;
 /// The longest side of a moving picture.
 pub const MAX_MOVING_SIDE: u32 = 1280;
-/// The most frames of a moving picture.
-pub const MAX_FRAMES: usize = 1800;
+/// The most frames of a moving picture: [`MAX_MS`] of the shortest.
+pub const MAX_FRAMES: usize = (MAX_MS / MIN_FRAME_MS) as usize;
 /// The longest pass through one, in milliseconds.
 pub const MAX_MS: u32 = 60_000;
 /// The shortest a frame is shown: thirty in a second, give or take one.

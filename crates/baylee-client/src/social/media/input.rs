@@ -3,6 +3,7 @@ use super::{
     Work, destination,
     edit::{Change, Edit},
     filepick, line, viewer,
+    worker::{Reel, whole},
 };
 use crate::{social::window, ui_button::Clicks};
 use baylee_client_core::userdirs::{Kind, Os, real_env, user_dir};
@@ -193,7 +194,11 @@ pub(super) fn presses(
             }
             Press::Again(key) => host.files.want(&key),
             Press::Full(key) => {
-                if ui.sheet.is_none() && host.files.look_at(&key) {
+                let host = &mut *host;
+                if ui.sheet.is_none()
+                    && let Some(m) = &host.machine
+                    && host.files.look_at(m, &key)
+                {
                     ui.sheet = Some(Sheet::Media);
                 }
             }
@@ -203,7 +208,7 @@ pub(super) fn presses(
                     && host.files.full()
                     && let Some(key) = host.files.beside(m, on)
                 {
-                    host.files.look_at(&key);
+                    host.files.look_at(m, &key);
                 }
             }
             Press::Near(near) => viewer::step(&mut host.files.page, Some(near), Vec2::ZERO),
@@ -224,9 +229,10 @@ pub(super) fn presses(
                 if files.page.sealed.is_none()
                     && files.page.target.is_some()
                     && files.task.is_none()
-                    && let Some(pixels) = &files.page.source
+                    && files.page.source.is_some()
                 {
-                    files.page.edit.change(pixels.dimensions(), change);
+                    let size = files.page.size();
+                    files.page.edit.change(size, change);
                     files.touch();
                 }
             }
@@ -256,17 +262,35 @@ impl Files {
     }
 
     /// Open a picture of the conversation over the whole window.
-    pub(super) fn look_at(&mut self, key: &LineKey) -> bool {
+    pub(super) fn look_at(&mut self, m: &super::Social, key: &LineKey) -> bool {
         let Some(view) = self.history.get(key).filter(|v| v.samples.is_none()) else {
             return false;
         };
-        let pixels = view.pixels.clone();
+        let Some((media, _)) = line(m, key) else {
+            return false;
+        };
+        let about = &media.description;
+        let dims = (about.width, about.height);
+        let moves = about.frames > 1;
+        let (media, cipher) = (media.clone(), view.cipher.clone());
+        let (mut reel, mut sharp) = (None, None);
+        if moves {
+            reel = Reel::received(media, cipher, u32::MAX);
+        } else {
+            sharp = Some(Beside::start(async move |_| {
+                let pixels = whole(&media, &cipher)?;
+                let drawn = super::sized(&pixels);
+                Some((pixels, drawn))
+            }));
+        }
         self.page = Page {
             line: Some(key.clone()),
-            edit: Edit::all(view.pixels.dimensions()),
+            dims,
+            edit: Edit::all(dims),
             image: Some(view.tile.clone()),
-            sharp: Some(Beside::start(async move |_| super::sized(&pixels))),
-            source: Some(view.pixels.clone()),
+            moves,
+            reel,
+            sharp,
             room: self.page.room,
             ..default()
         };
@@ -337,29 +361,36 @@ impl Files {
                     p.notice = Some(P::LinkTooBig);
                     return;
                 }
-                p.transfer = Transfer::Sealing;
+                p.transfer = Transfer::Sealing(0);
                 if let Some(samples) = &p.samples {
                     Work::Voice(samples.clone())
-                } else if let Some(image) = &p.source {
-                    Work::Seal(image.clone(), p.edit)
+                } else if let Some(file) = &p.file {
+                    Work::Seal(file.clone(), p.edit.cut())
                 } else {
                     return;
                 }
             }
             Press::Save | Press::Copy => {
-                let Some(image) = p.source.as_ref().filter(|_| p.line.is_some()) else {
+                let Some(key) = p.line.as_ref() else {
                     return;
                 };
-                if *action == Press::Copy {
-                    Work::Copy(image.clone())
-                } else if let Some(dir) = user_dir(Kind::Downloads, Os::current(), &real_env) {
-                    Work::Save(
-                        image.clone(),
-                        dir.join(format!("Baylee-{}.png", uuid::Uuid::now_v7())),
-                    )
-                } else {
-                    self.refuse(Failure::Broken);
-                    return;
+                let dir = user_dir(Kind::Downloads, Os::current(), &real_env);
+                let name = |ending| format!("Baylee-{}.{ending}", uuid::Uuid::now_v7());
+                match (&p.source, dir) {
+                    (Some(image), _) if *action == Press::Copy => Work::Copy(image.clone()),
+                    (Some(image), Some(dir)) => Work::Save(image.clone(), dir.join(name("png"))),
+                    (None, Some(dir)) if p.moves && *action == Press::Save => {
+                        let (Some((file, _)), Some(view)) = (line(m, key), self.history.get(key))
+                        else {
+                            return;
+                        };
+                        Work::Keep(file.clone(), view.cipher.clone(), dir.join(name("avif")))
+                    }
+                    (_, None) => {
+                        self.refuse(Failure::Broken);
+                        return;
+                    }
+                    _ => return,
                 }
             }
             Press::Consent if p.report => {

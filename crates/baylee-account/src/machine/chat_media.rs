@@ -113,6 +113,12 @@ fn retry<T>(
     Err(Fault::Busy)
 }
 
+/// How long a file of this many bytes may take on a line of `rate` KiB a
+/// second, beside the minute that every exchange has.
+fn patience(bytes: u32, rate: u32) -> Duration {
+    Duration::from_secs(u64::from(60 + bytes / (rate << 10)).min(600))
+}
+
 impl Link {
     fn request(
         &self,
@@ -184,6 +190,10 @@ impl Link {
             let response = self
                 .request(api::UPLOAD, content)
                 .header("Content-Length", total.to_string())
+                .config()
+                // Central's own bound is the same.
+                .timeout_global(Some(patience(total, 128)))
+                .build()
                 .send(ureq::SendBody::from_reader(&mut reader))
                 .map_err(|_| Fault::Lost)?;
             status(response.status().as_u16(), expected)?;
@@ -239,6 +249,10 @@ impl Link {
         let mut response = retry(control, || {
             let response = self
                 .request(api::DOWNLOAD, api::BINARY)
+                .config()
+                .timeout_global(Some(patience(expected, 32)))
+                .timeout_recv_body(Some(patience(expected, 32)))
+                .build()
                 .send(body.as_slice())
                 .map_err(|_| Fault::Lost)?;
             status(response.status().as_u16(), 200)?;

@@ -1,10 +1,22 @@
-use super::super::Sealed;
-use super::{
-    Arc, Done, Failure, Handle, Ordering, Result, State, Work, api, filepick, picture, prepare,
+pub(in crate::social::media) mod apart;
+mod reel;
+mod source;
+#[cfg(test)]
+mod tests;
+
+pub use apart::helper_if_asked;
+pub(in crate::social::media) use reel::{Reel, whole};
+
+use super::super::{
+    Media, Sealed, film_image,
+    pictures::{Cut, small},
+    sized,
 };
+use super::{Arc, Done, Failure, Handle, Ordering, Result, State, Work, api, filepick};
 use crate::filepick::clipboard;
+use apart::Order;
 use baylee_account::chat_media::{Control as _, Fault, Link};
-use baylee_client_core::social::media::sealed_len;
+use baylee_client_core::social::media::{Description, most, sealed_len};
 
 // A cancelled job keeps its place until the worker has actually returned.
 static ACTIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -61,6 +73,14 @@ struct Control {
     pub owner: Handle,
 }
 
+impl Control {
+    /// Whether nobody wants the work any more, for whoever does it.
+    fn stop(&self) -> impl Fn() -> bool + Send + 'static {
+        let (state, owner) = (self.state.clone(), self.owner.clone());
+        move || state.stop.load(Ordering::Acquire) || !owner.is_active()
+    }
+}
+
 impl baylee_account::chat_media::Control for Control {
     fn cancelled(&self) -> bool {
         self.state.stop.load(Ordering::Acquire) || !self.owner.is_active()
@@ -85,6 +105,79 @@ fn failed(control: &Control, link: &Link, fault: Fault) -> Failure {
     }
 }
 
+/// Looks at a file somebody chose, dropped or pasted.
+fn prepare(control: &Control, answer: filepick::Answer) -> Result {
+    let file = match answer {
+        filepick::Answer::Nothing => return Ok(Done::Nothing),
+        filepick::Answer::Chosen(bytes) => Arc::new(bytes),
+        _ => return Err(Failure::Broken),
+    };
+    let (first, moves) =
+        apart::first(Order::Open, file.clone(), control.stop()).ok_or(Failure::Broken)?;
+    let drawn = if moves {
+        film_image(first.dimensions(), first.as_raw().clone())
+    } else {
+        sized(&first)
+    };
+    Ok(Done::Prepared(file, first, drawn, moves))
+}
+
+/// Makes the picture that goes out, and seals it.
+fn seal(control: &Control, file: Arc<Vec<u8>>, cut: Cut) -> Result {
+    let limit = most(api::Kind::Picture) as usize;
+    let told = |share: u8| control.progress(share.into(), 100);
+    let made = apart::made(file, cut, limit, &told, control.stop()).ok_or(Failure::Broken)?;
+    let about = Description {
+        what: api::Kind::Picture,
+        width: made.size.0,
+        height: made.size.1,
+        ms: made.ms,
+        frames: u32::try_from(made.frames).map_err(|_| Failure::Broken)?,
+        preview: made.preview,
+    };
+    Sealed::new(about, &made.bytes)
+        .map(|s| Done::Sealed(Arc::new(s)))
+        .ok_or(Failure::Broken)
+}
+
+/// The copy a reporter shares: a recording as it came, and a picture as one
+/// that the reports' desk reads without a video decoder.
+fn evidence(control: &Control, file: &Media, sealed: &[u8]) -> Option<zeroize::Zeroizing<Vec<u8>>> {
+    let plain = file.open(sealed)?;
+    if file.description.what != api::Kind::Picture {
+        return Some(plain);
+    }
+    apart::shown(&file.description, plain, control.stop()).map(zeroize::Zeroizing::new)
+}
+
+/// Fetches a file and makes what its line shows or plays.
+fn download(control: &Control, link: &Link, file: &Media) -> Result {
+    let about = &file.description;
+    let expected = sealed_len(about.what, file.len).ok_or(Failure::Broken)?;
+    let bytes = link
+        .download(control, &file.download(), expected)
+        .map_err(|fault| failed(control, link, fault))?;
+    let plain = file.open(bytes.as_slice()).ok_or(Failure::Broken)?;
+    if about.what == api::Kind::Voice {
+        let samples = baylee_client_core::social::media::voice::decode(&plain, about.ms)
+            .ok_or(Failure::Broken)?;
+        return Ok(Done::Heard(Arc::new(bytes), samples));
+    }
+    let side = if about.frames > 1 {
+        small((about.width, about.height))
+    } else {
+        super::super::TILE
+    };
+    let (first, moves) =
+        apart::first(Order::show(about, side), plain, control.stop()).ok_or(Failure::Broken)?;
+    let tile = if moves {
+        film_image(first.dimensions(), first.into_raw())
+    } else {
+        sized(&first)
+    };
+    Ok(Done::Opened(Arc::new(bytes), tile))
+}
+
 fn run(control: &Control, link: &Link, work: Work) -> Result {
     if control.cancelled() {
         return Ok(Done::Nothing);
@@ -98,9 +191,9 @@ fn run(control: &Control, link: &Link, work: Work) -> Result {
             api::Answer::List { .. } => Ok(Done::Offered),
             _ => Err(Failure::Refused),
         },
-        Work::Pick(answer) => prepare(answer),
-        Work::Drop(path) => prepare(filepick::read(&path, filepick::Kind::Chat.most())),
-        Work::Paste => prepare(clipboard::paste()),
+        Work::Pick(answer) => prepare(control, answer),
+        Work::Drop(path) => prepare(control, filepick::read(&path, filepick::Kind::Chat.most())),
+        Work::Paste => prepare(control, clipboard::paste()),
         Work::Copy(image) => clipboard::copy(&image)
             .then_some(Done::Exported)
             .ok_or(Failure::Broken),
@@ -113,12 +206,14 @@ fn run(control: &Control, link: &Link, work: Work) -> Result {
             std::io::Write::flush(&mut writer).map_err(|_| Failure::Broken)?;
             Ok(Done::Exported)
         }
-        Work::Seal(image, edit) => {
-            let (d, bytes) = picture::encode(edit.apply(&image)).ok_or(Failure::Broken)?;
-            Sealed::new(d, &bytes)
-                .map(|s| Done::Sealed(Arc::new(s)))
-                .ok_or(Failure::Broken)
+        Work::Keep(media, cipher, path) => {
+            let film = media.open(cipher.as_slice()).ok_or(Failure::Broken)?;
+            std::fs::File::create_new(path)
+                .and_then(|mut file| std::io::Write::write_all(&mut file, &film))
+                .map_err(|_| Failure::Broken)?;
+            Ok(Done::Exported)
         }
+        Work::Seal(file, cut) => seal(control, file, cut),
         Work::Voice(samples) => {
             let (d, bytes) = baylee_client_core::social::media::voice::encode(&samples)
                 .ok_or(Failure::Broken)?;
@@ -138,22 +233,7 @@ fn run(control: &Control, link: &Link, work: Work) -> Result {
             }
             recover(control, link, &sealed).map(Done::Stored)
         }
-        Work::Download(file) => {
-            let expected = sealed_len(file.len).ok_or(Failure::Broken)?;
-            let bytes = link
-                .download(control, &file.download(), expected)
-                .map_err(fail)?;
-            let plain = file.open(bytes.as_slice()).ok_or(Failure::Broken)?;
-            if file.description.what == api::Kind::Voice {
-                let samples =
-                    baylee_client_core::social::media::voice::decode(&plain, file.description.ms)
-                        .ok_or(Failure::Broken)?;
-                return Ok(Done::Heard(Arc::new(bytes), samples));
-            }
-            let pixels = picture::receive(&file, &plain).ok_or(Failure::Broken)?;
-            let tile = super::super::sized(&picture::tile(&pixels));
-            Ok(Done::Opened(Arc::new(bytes), pixels, tile))
-        }
+        Work::Download(file) => download(control, link, &file),
         Work::Delete(id) => match link
             .ask(control, api::Request::Delete { id })
             .map_err(fail)?
@@ -162,14 +242,16 @@ fn run(control: &Control, link: &Link, work: Work) -> Result {
             _ => Err(Failure::Refused),
         },
         Work::Report(file, note, copy) => {
-            let plain = copy
-                .map(|bytes| file.open(bytes.as_slice()).ok_or(Failure::Broken))
+            let copy = copy
+                .map(|bytes| evidence(control, &file, &bytes).ok_or(Failure::Broken))
                 .transpose()?;
-            let request = file.report(note, plain.is_some()).ok_or(Failure::Broken)?;
+            let request = file
+                .report(note, copy.as_ref().map(|copy| copy.as_slice()))
+                .ok_or(Failure::Broken)?;
             let api::Answer::Reported { report } = link.ask(control, request).map_err(fail)? else {
                 return Err(Failure::Refused);
             };
-            if let Some(bytes) = plain {
+            if let Some(bytes) = copy {
                 link.evidence(control, &report, &bytes).map_err(|fault| {
                     fail(fault);
                     Failure::Evidence
@@ -247,7 +329,15 @@ fn reconcile(
 
 #[test]
 fn a_missing_receipt_needs_the_entire_file_and_ignores_known_misses() {
-    let file = Sealed::new(picture::describe(&image::RgbaImage::new(4, 3)), b"fixture").unwrap();
+    let about = Description {
+        what: api::Kind::Picture,
+        width: 4,
+        height: 3,
+        ms: 0,
+        frames: 1,
+        preview: vec![0; 36],
+    };
+    let file = Sealed::new(about, b"fixture").unwrap();
     let mut first = uuid::Uuid::now_v7().into_bytes();
     first[15] = 1;
     let mut other = first;

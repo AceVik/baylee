@@ -16,6 +16,7 @@ use super::{BAD, MAX_FRAMES, MAX_MS, MIN_FRAME_MS, allowed, real};
 use crate::Error;
 use rav1d_safe::Decoder;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use svtav1_encoder::entropy::obu::ColorDescription;
 use svtav1_encoder::hdr_mode::{HdrForkConfig, SvtHdrMode};
@@ -36,8 +37,8 @@ const MOVING: f64 = 80.;
 const STRETCH: usize = 60;
 
 /// What making a picture may cost.
-#[derive(Clone, Copy, Debug)]
-pub struct Work {
+#[derive(Clone, Copy)]
+pub struct Work<'a> {
     /// Threads that may run at once.
     pub threads: usize,
     /// How long it should take on this device. The encoder looks as closely
@@ -45,6 +46,9 @@ pub struct Work {
     pub time: Duration,
     /// The most bytes the file may have.
     pub limit: usize,
+    /// Told how much of a moving picture is done, in hundredths. It answers
+    /// whether anybody still wants the rest.
+    pub told: &'a (dyn Fn(u8) -> bool + Sync),
 }
 
 /// A finished picture, and how it was made.
@@ -229,7 +233,7 @@ pub fn still(
     mut rgba: Vec<u8>,
     width: u32,
     height: u32,
-    work: &Work,
+    work: &Work<'_>,
 ) -> Result<Option<Made>, Error> {
     let (w, h) = (width as usize, height as usize);
     if !allowed(width, height, 1, 0) || rgba.len() != w * h * 4 {
@@ -340,7 +344,7 @@ pub fn moving<'a>(
     width: u32,
     height: u32,
     plays: u32,
-    work: &Work,
+    work: &Work<'_>,
 ) -> Result<Option<Made>, Error> {
     let (w, h) = (width as usize, height as usize);
     if !allowed(width, height, 2, MAX_MS) {
@@ -366,6 +370,13 @@ pub fn moving<'a>(
     let length = count.div_ceil(stretches);
     let mut step = choice.step;
     loop {
+        let done = AtomicUsize::new(0);
+        // Half a minute of work is worth stopping when nobody wants it.
+        let told = || {
+            let done = done.fetch_add(1, Ordering::Relaxed) + 1;
+            let share = u8::try_from(done * 100 / count).unwrap_or(100);
+            if (work.told)(share) { Ok(()) } else { Err(BAD) }
+        };
         let recipe = Recipe {
             step,
             preset,
@@ -393,6 +404,7 @@ pub fn moving<'a>(
                 colour
                     .0
                     .add(&Yuv::colour(&rgba, w, h, false), &mut colour.1)?;
+                told()?;
             }
             Ok::<_, Error>((colour.1, mask.map(|mask| mask.1)))
         };

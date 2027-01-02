@@ -40,6 +40,13 @@ pub fn read(file: &[u8], most: usize) -> Option<Vec<i16>> {
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::{Recorder, write};
 
+/// Writes nothing: a page has no recorder.
+#[cfg(target_arch = "wasm32")]
+#[must_use]
+pub fn write(_: &[f32], _: u32) -> Option<Vec<u8>> {
+    None
+}
+
 // PLATFORM(browser): the browser client records nothing yet, and its download
 // stays small without the encoder and the network.
 #[cfg(not(target_arch = "wasm32"))]

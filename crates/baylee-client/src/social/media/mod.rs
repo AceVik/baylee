@@ -3,8 +3,9 @@
 #![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 mod draw;
 mod edit;
+mod film;
 mod input;
-mod picture;
+mod pictures;
 #[cfg(feature = "dev-control")]
 pub(crate) mod scene;
 mod stage;
@@ -33,17 +34,22 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };
-use worker::{Done, Flight, Work};
+use worker::{Done, Flight, Reel, Work};
 
 pub(super) use draw::{caption, place};
 pub(super) use input::{Press, paste, question};
 pub(super) use viewer::build as view;
+pub use worker::helper_if_asked;
+
+use film::film_image;
 
 /// At most two workers, including preparation. Only visible lines start a download.
 const WORKERS: usize = 2;
 const BUDGET: usize = 200_000_000;
 /// The longer side of a line's picture, twice what is drawn of it.
 const TILE: u32 = 560;
+/// The films that play at once. Each is a process that decodes.
+const MOST_REELS: usize = 3;
 /// What a tile takes at most with its halves.
 const TILE_BYTES: usize = 560 * 560 * 4 * 4 / 3;
 
@@ -60,6 +66,9 @@ pub(super) struct Files {
     parked: BTreeSet<LineKey>,
     failed: BTreeMap<LineKey, Failure>,
     history: BTreeMap<LineKey, Opened>,
+    /// The films of the lines on the glass.
+    reels: BTreeMap<LineKey, Reel>,
+    seen: BTreeSet<LineKey>,
     history_revision: Option<u64>,
     voice: voice::Player,
     page: Page,
@@ -84,8 +93,18 @@ struct Page {
     target: Option<ConvId>,
     line: Option<LineKey>,
     input: TextBuffer,
+    /// The chosen file as it is on the disk.
+    file: Option<Arc<Vec<u8>>>,
+    /// The picture's size, or its film's.
+    dims: (u32, u32),
+    /// All of its pixels; of a film the first frame.
     source: Option<Arc<RgbaImage>>,
+    /// It moves.
+    moves: bool,
+    reel: Option<Reel>,
     image: Option<Handle<Image>>,
+    /// The image is the page's alone, and frames may go into it.
+    own: bool,
     edit: edit::Edit,
     crop: bool,
     /// The room the picture was last given, and how large it stands in it.
@@ -95,7 +114,7 @@ struct Page {
     pull: Option<(IVec2, Rect)>,
     look: viewer::Look,
     /// The whole picture on its way, while the small one stands in for it.
-    sharp: Option<Beside<Image>>,
+    sharp: Option<Beside<Option<(RgbaImage, Image)>>>,
     sealed: Option<Arc<Sealed>>,
     transfer: Transfer,
     report: bool,
@@ -107,33 +126,28 @@ struct Page {
 
 impl Page {
     fn size(&self) -> (u32, u32) {
-        self.source.as_ref().map_or((0, 0), |s| s.dimensions())
+        self.dims
     }
 }
 
-/// Only sealed bytes are retained for evidence. Pixels are transient display assets.
+/// What was opened: the sealed bytes, and a small picture for the line. The
+/// whole of a picture is made again from them when somebody looks at it.
 struct Opened {
     samples: Option<Arc<Vec<i16>>>,
     at: u64,
     cipher: Arc<Vec<u8>>,
-    pixels: Arc<RgbaImage>,
-    /// The small picture of the line. The whole one reaches the graphics
-    /// memory only while it is looked at.
     tile: Handle<Image>,
 }
 
 impl Opened {
-    /// The ciphertext, the pixels and the tile with its halves.
+    /// The sealed bytes, the sound and the tile with its halves.
     fn cost(&self) -> usize {
         let tile = if self.samples.is_some() {
             0
         } else {
             TILE_BYTES
         };
-        self.cipher.len()
-            + self.pixels.len()
-            + tile
-            + self.samples.as_ref().map_or(0, |v| v.len() * 2)
+        self.cipher.len() + tile + self.samples.as_ref().map_or(0, |v| v.len() * 2)
     }
 }
 
@@ -259,7 +273,7 @@ impl Files {
                 continue;
             };
             match result {
-                Ok(Done::Opened(cipher, pixels, tile)) => {
+                Ok(Done::Opened(cipher, tile)) => {
                     let tile = images.add(tile);
                     self.keep(
                         key,
@@ -267,7 +281,6 @@ impl Files {
                             samples: None,
                             at: super::now_ms(),
                             cipher,
-                            pixels: Arc::new(pixels),
                             tile,
                         },
                     );
@@ -279,7 +292,6 @@ impl Files {
                             samples: Some(Arc::new(samples)),
                             at: super::now_ms(),
                             cipher,
-                            pixels: default(),
                             tile: default(),
                         },
                     );
@@ -316,11 +328,15 @@ impl Files {
         }
         match result {
             Ok(Done::Nothing) => self.close(ui),
-            Ok(Done::Prepared(pixels, drawn)) => {
+            Ok(Done::Prepared(file, first, drawn, moves)) => {
                 let page = &mut self.page;
-                page.edit = edit::Edit::all(pixels.dimensions());
-                page.image = Some(images.add(drawn));
-                page.source = Some(Arc::new(pixels));
+                page.dims = first.dimensions();
+                page.edit = edit::Edit::all(page.dims);
+                (page.image, page.own) = (Some(images.add(drawn)), true);
+                page.source = Some(Arc::new(first));
+                page.moves = moves;
+                page.reel = moves.then(|| Reel::chosen(file.clone())).flatten();
+                page.file = Some(file);
                 page.transfer = Transfer::Prepared;
                 ui.sheet = Some(Sheet::Media);
             }
@@ -505,17 +521,14 @@ fn tick(
     files.poll_reads(m, &mut images);
     if let Some(whole) = files.page.sharp.as_mut().and_then(Beside::arrived) {
         files.page.sharp = None;
-        files.page.image = Some(images.add(whole));
+        if let Some((pixels, drawn)) = whole {
+            files.page.source = Some(Arc::new(pixels));
+            files.page.image = Some(images.add(drawn));
+        }
         files.touch();
     }
     if let Some(task) = &files.task {
-        let (sent, total) = task.progress();
-        if total > 0
-            && matches!(files.page.transfer, Transfer::Sending(..))
-            && files.page.transfer != Transfer::Sending(sent, total)
-        {
-            files.page.transfer = Transfer::Sending(sent, total);
-        }
+        files.page.transfer = files.page.transfer.at(task.progress());
         if let Some(result) = task.poll() {
             files.task = None;
             if let Some(intent) =
@@ -562,6 +575,7 @@ pub(super) fn install(app: &mut App) {
                 viewer::look,
                 viewer::lay,
                 draw::refresh,
+                film::play,
                 draw::progress,
             )
                 .chain()
@@ -586,12 +600,11 @@ mod tests {
                     samples: None,
                     at,
                     cipher: Arc::new(vec![0; 64]),
-                    pixels: Arc::new(RgbaImage::new(1, 1)),
                     tile: default(),
                 },
             );
         }
-        files.trim(2 * (TILE_BYTES + 64 + 4));
+        files.trim(2 * (TILE_BYTES + 64));
         assert!(files.history.contains_key(&make("a")));
         assert!(!files.history.contains_key(&make("b")));
         assert!(files.history.contains_key(&make("c")));
