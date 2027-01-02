@@ -279,7 +279,7 @@ fn no_address_is_named_before_the_call_is_taken() {
 }
 
 #[test]
-fn a_bad_line_gets_copies_and_a_good_one_none() {
+fn a_bad_line_is_hardly_heard() {
     let bad = good().loss(LossModel::Random(RandomLoss::new(
         str0m_netem::Probability::new(0.12),
     )));
@@ -295,9 +295,25 @@ fn a_bad_line_gets_copies_and_a_good_one_none() {
         (invented as f64) < given as f64 * 0.02,
         "{invented} of {given}"
     );
-    let (mut rig, _) = Rig::connected(good());
+}
+
+#[test]
+fn a_packet_lost_now_and_then_is_never_heard() {
+    // A good wireless line: nothing for a while, and then one.
+    let net = good()
+        .jitter(Duration::from_millis(6))
+        .loss(LossModel::Random(RandomLoss::new(
+            str0m_netem::Probability::new(0.01),
+        )));
+    let (mut rig, _) = Rig::connected(net);
     rig.pass(Duration::from_secs(8));
-    assert!(!rig.sides[0].talk.line.as_ref().unwrap().plan.copies);
+    let voices = |rig: &Rig| [0, 1].map(|own| rig.sides[own].talk.state().unwrap().voice);
+    let before = voices(&rig);
+    rig.pass(Duration::from_secs(50));
+    for (before, after) in before.iter().zip(voices(&rig)) {
+        assert!(after.given > before.given + 2_000_000);
+        assert_eq!(after.invented, before.invented);
+    }
 }
 
 #[test]

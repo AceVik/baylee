@@ -206,7 +206,7 @@ impl Line {
         }
         let loss = self.state.health.loss.unwrap_or_default();
         let run = f32::from(self.state.theirs.run);
-        let plan = self.care.look(self.state.room, loss, run);
+        let plan = self.care.look(self.state.room, self.note.film, loss, run);
         // A setting the library refuses leaves it as it was.
         if plan != self.plan && self.mouth.suit(plan).is_ok() {
             self.wire.repeat(plan.copies);
