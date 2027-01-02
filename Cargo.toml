@@ -628,6 +628,10 @@ opt-level = 3
 debug-assertions = false
 overflow-checks = false
 
+# A camera's pictures, 30 a second, whatever the rest is built with.
+[profile.dev.package.baylee-camera]
+opt-level = 3
+
 # Pictures between players are coded and judged on the sender's device
 # (`baylee_avif::picture`). Without optimisation one takes minutes.
 [profile.dev.package.zenav1-svt-encoder]

@@ -27,6 +27,11 @@ places = 1
 unmarked = 0
 raised = "a new crate: runs calls on sockets and devices, which a browser has of its own"
 
+[baylee-camera]
+places = 1
+unmarked = 0
+raised = "New with video calls: a page asks its browser for a camera, and the phones' cameras are still to come."
+
 [baylee-client]
 places = 299
 unmarked = 246
