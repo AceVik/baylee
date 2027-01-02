@@ -2,26 +2,17 @@
 //! social session and check both players' blocks without naming the opponent.
 use super::Bridge;
 use crate::ranked::played::proof;
-use central_api::ranked::{Id, SeatProof};
-use serde::{Deserialize, Serialize};
+use central_api::ranked::{WatchRequest, WatchResponse};
+use central_api::wire::{Request, Response};
 use std::time::Duration;
 use uuid::Uuid;
 
-#[derive(Serialize)]
-#[serde(tag = "operation", rename_all = "snake_case")]
-enum Request {
-    RankedWatch {
-        match_id: Id,
-        game: Id,
-        player: SeatProof,
-        viewer: Option<SeatProof>,
-    },
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "result", rename_all = "snake_case", deny_unknown_fields)]
-enum Answer {
-    RankedWatch { allowed: bool },
+/// Only the answer to this very question can confirm a visit.
+const fn confirms(answer: &Response) -> bool {
+    matches!(
+        answer,
+        Response::RankedWatch(WatchResponse { allowed: true })
+    )
 }
 
 impl Bridge {
@@ -45,12 +36,12 @@ impl Bridge {
             },
             None => None,
         };
-        let request = Request::RankedWatch {
+        let request = Request::RankedWatch(WatchRequest {
             match_id: match_id.into_bytes(),
             game: game.into_bytes(),
             player,
             viewer,
-        };
+        });
         // Keep room for the host's own work, including settlement.
         let Ok(_visit) = self.visiting.try_acquire() else {
             return false;
@@ -58,18 +49,16 @@ impl Bridge {
         let Ok(_turn) = self.in_flight.try_acquire() else {
             return false;
         };
-        matches!(
-            self.transport
-                .post_json_once(
-                    "/v1/native",
-                    &request,
-                    &self.credential,
-                    Duration::from_secs(2),
-                    256,
-                )
-                .await,
-            Ok(Answer::RankedWatch { allowed: true })
-        )
+        self.transport
+            .post_json_once(
+                "/v1/native",
+                &request,
+                &self.credential,
+                Duration::from_secs(2),
+                256,
+            )
+            .await
+            .is_ok_and(|answer| confirms(&answer))
     }
 }
 
@@ -79,12 +68,15 @@ mod tests {
 
     #[test]
     fn only_a_ranked_watch_answer_can_confirm_a_visit() {
+        let read = |body| serde_json::from_str::<Response>(body).is_ok_and(|a| confirms(&a));
+        assert!(read(r#"{"result":"ranked_watch","allowed":true}"#));
         for other in [
+            r#"{"result":"ranked_watch","allowed":false}"#,
             r#"{"result":"done"}"#,
             r#"{"result":"ranked_watch"}"#,
             r#"{"result":"ranked_watch","allowed":true,"other":true}"#,
         ] {
-            assert!(serde_json::from_str::<Answer>(other).is_err());
+            assert!(!read(other), "{other}");
         }
     }
 }
