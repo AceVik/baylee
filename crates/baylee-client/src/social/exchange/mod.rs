@@ -384,15 +384,7 @@ impl Exchange {
                     }
                 }
             }
-            post::News::Place(call, place) => {
-                if let Some((place, dig)) = place {
-                    self.order(Order::Way {
-                        call,
-                        place,
-                        dig: Some(dig),
-                    });
-                }
-            }
+            post::News::Way(call, doors) => self.order(Order::Way { call, doors }),
             post::News::Others(tag) => {
                 machine.devices_changed(&tag);
                 // Nobody heard the ring, so it may begin once more.
@@ -527,13 +519,13 @@ impl Exchange {
             };
             match news {
                 News::Tell { to, letter } => self.write(machine, &to, &letter),
-                News::Way(call) => {
+                News::Way { call, at } => {
                     let conv = self.with.as_deref();
                     if let (Some(conv), Some(post)) = (
                         conv.and_then(|tag| machine.call_conversation(tag)),
                         &self.post,
                     ) {
-                        post.place(conv, call);
+                        post.way(conv, call, at);
                     }
                 }
                 News::Ringing { tag, film } => {

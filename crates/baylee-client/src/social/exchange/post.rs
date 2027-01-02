@@ -2,15 +2,15 @@
 //! connection of its own. It opens none of them.
 
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use baylee_account::call::{CallRequest, CallResponse, Signal, relay::Place};
+use baylee_account::call::{CallRequest, CallResponse, DOORS, Signal};
 use baylee_account::{Error, calls::Link, chat_api};
-use baylee_phone::Dig;
+use baylee_phone::Door;
 use uuid::Uuid;
 
-use super::{Wake, dig::dig};
+use super::{Wake, dig::door};
 use crate::lobby::central::Handle;
 
 /// How often Central is asked anyway while its push socket stands. That one
@@ -37,9 +37,10 @@ pub(super) enum Errand {
         conv: String,
         sealed: Box<chat_api::Sealed>,
     },
-    Place {
+    Way {
         conv: String,
         call: Uuid,
+        at: Option<String>,
     },
     /// Something may have come.
     Look,
@@ -54,8 +55,8 @@ pub(super) enum News {
     /// This Central carries calls.
     Ready,
     Letters(Vec<Signal>),
-    /// A place at the relay for this call, if there is a relay.
-    Place(Uuid, Option<(Place, Dig)>),
+    /// The gateways this call may go over, if there are any.
+    Way(Uuid, Vec<Door>),
     /// The friend's devices are others than those a letter was for.
     Others(String),
 }
@@ -81,7 +82,7 @@ impl Post {
                 return;
             };
             let carrier = Carrier {
-                link: Arc::new(link),
+                link,
                 line: held,
                 device,
                 after: 0,
@@ -138,8 +139,8 @@ impl Post {
         let _ = self.errands.send(Errand::Letter { tag, conv, sealed });
     }
 
-    pub(super) fn place(&self, conv: String, call: Uuid) {
-        let _ = self.errands.send(Errand::Place { conv, call });
+    pub(super) fn way(&self, conv: String, call: Uuid, at: Option<String>) {
+        let _ = self.errands.send(Errand::Way { conv, call, at });
     }
 
     pub(super) fn waits(&self, waits: bool) {
@@ -163,7 +164,7 @@ impl Drop for Post {
 }
 
 struct Carrier {
-    link: Arc<Link>,
+    link: Link,
     line: Handle,
     device: String,
     /// The number of the last letter that came.
@@ -187,7 +188,7 @@ impl Carrier {
                 }
                 match errand {
                     Ok(Errand::Letter { tag, conv, sealed }) => self.letter(tag, &conv, &sealed),
-                    Ok(Errand::Place { conv, call }) => self.place(&conv, call),
+                    Ok(Errand::Way { conv, call, at }) => self.way(&conv, call, at),
                     Ok(Errand::Waits(now)) => {
                         waits = now;
                         look |= now;
@@ -273,17 +274,21 @@ impl Carrier {
         }
     }
 
-    fn place(&self, conv: &str, call: Uuid) {
+    /// Asks Central for the gateways. One that says none leaves the phone with
+    /// those it has.
+    fn way(&self, conv: &str, call: Uuid, at: Option<String>) {
         let request = || CallRequest::Relay {
             conv: conv.to_owned(),
             call: call.to_string(),
+            at: at.clone(),
         };
-        let place = match self.ask(request) {
-            Ok(CallResponse::Relay { place }) => place,
-            _ => None,
+        let doors = match self.ask(request) {
+            Ok(CallResponse::Relay { doors }) => doors,
+            _ => Vec::new(),
         };
-        let place = place.map(|place| (place, dig(self.link.clone())));
-        self.tell(News::Place(call, place));
+        let gates = doors.into_iter().take(DOORS);
+        let doors = gates.filter_map(|named| self.link.gate(named)).map(door);
+        self.tell(News::Way(call, doors.collect()));
     }
 
     fn tell(&self, news: News) {

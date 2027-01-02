@@ -90,7 +90,7 @@ fn carry(sides: &mut [Side; 2], long: Duration, so: impl Fn(&[Side; 2]) -> bool)
                     News::Stage(stage) => sides[own].stage = stage,
                     News::Over(end) => sides[own].over = Some(end),
                     News::Ringing { .. } => sides[own].rings = true,
-                    News::Way(_) | News::Reached | News::Missed { .. } => {}
+                    News::Way { .. } | News::Reached | News::Missed { .. } => {}
                 }
             }
         }

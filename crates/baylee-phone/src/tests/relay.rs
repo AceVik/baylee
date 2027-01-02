@@ -1,17 +1,17 @@
-//! A relay as Central's, as small as one can be: it believes every hello
+//! A relay as a gateway's, as small as one can be: it believes every hello
 //! that is signed, and passes on what comes.
 
 use std::collections::HashMap;
 use std::net::{SocketAddr, UdpSocket};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use central_api::Token;
-use central_api::call::relay::{Frame, Key, Place, answer, readdress};
-use uuid::Uuid;
+use central_api::SignedToken;
+use central_api::call::relay::{Frame, Key, Side, answer, readdress};
 
-use crate::{Closed, Order, Tunnel, net};
+use crate::{Closed, Door, Seat, Tunnel, net};
 
 /// Where a side's frames go.
 #[derive(Clone)]
@@ -21,15 +21,20 @@ enum Way {
 }
 
 pub(super) struct Made {
+    gateway: String,
     socket: Arc<UdpSocket>,
     at: SocketAddr,
     ways: Arc<Mutex<HashMap<u64, Way>>>,
+    /// It answers nobody any more.
+    gone: Arc<AtomicBool>,
+    /// Which of the two gets no place.
+    refuses: [Arc<AtomicBool>; 2],
 }
 
 const NUMBERS: [u64; 2] = [11, 22];
 
-fn secret(own: usize) -> Token {
-    Token::from_hex(&if own == 0 { "1" } else { "2" }.repeat(64)).unwrap()
+fn ticket(own: usize) -> SignedToken {
+    SignedToken::try_from(format!("a.b.{own}")).unwrap()
 }
 
 /// Takes a frame that came one way, and passes it on or answers it.
@@ -46,7 +51,7 @@ fn pass(socket: &UdpSocket, ways: &Mutex<HashMap<u64, Way>>, came: Way, frame: &
     match Frame::read(frame) {
         Some(Frame::Hello(number, hello)) => {
             let own = NUMBERS.iter().position(|one| *one == number).unwrap();
-            let key = Key::new(&secret(own));
+            let key = Key::new(&ticket(own));
             let said = hello.proven(&key).unwrap();
             let outside = match &came {
                 Way::Datagrams(from) => Some(*from),
@@ -74,38 +79,70 @@ fn pass(socket: &UdpSocket, ways: &Mutex<HashMap<u64, Way>>, came: Way, frame: &
 
 impl Made {
     /// With `datagrams` or, as in some networks, without.
-    pub(super) fn new(datagrams: bool) -> Self {
+    pub(super) fn new(gateway: &str, datagrams: bool) -> Self {
         let socket = Arc::new(UdpSocket::bind((net::addresses()[0], 0)).unwrap());
         let at = socket.local_addr().unwrap();
         let ways = Arc::<Mutex<HashMap<u64, Way>>>::default();
+        let gone = Arc::<AtomicBool>::default();
         if datagrams {
-            let (socket, ways) = (socket.clone(), ways.clone());
+            let (socket, ways, gone) = (socket.clone(), ways.clone(), gone.clone());
             let long = Some(Duration::from_secs(20));
             socket.set_read_timeout(long).unwrap();
             std::thread::spawn(move || {
                 let mut room = [0; 2048];
                 while let Ok((long, from)) = socket.recv_from(&mut room) {
-                    pass(&socket, &ways, Way::Datagrams(from), &room[..long]);
+                    if !gone.load(Ordering::Relaxed) {
+                        pass(&socket, &ways, Way::Datagrams(from), &room[..long]);
+                    }
                 }
             });
         }
-        Self { socket, at, ways }
+        Self {
+            gateway: gateway.into(),
+            socket,
+            at,
+            ways,
+            gone,
+            refuses: Default::default(),
+        }
     }
 
-    /// The place of one of the two.
-    pub(super) fn way(&self, own: usize, call: Uuid) -> Order {
-        let (socket, ways) = (self.socket.clone(), self.ways.clone());
-        Order::Way {
-            call,
-            place: Place {
-                udp: vec![self.at],
-                socket: "/call".into(),
-                number: NUMBERS[own],
-                secret: secret(own),
-                join_seconds: 30,
-            },
-            dig: Some(Arc::new(move |path| {
-                assert_eq!(path, "/call");
+    /// This one gets no place.
+    pub(super) fn refuse(&self, own: usize) {
+        self.refuses[own].store(true, Ordering::Relaxed);
+    }
+
+    /// From now on it is silent.
+    pub(super) fn end(&self) {
+        self.gone.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether somebody is there.
+    pub(super) fn is_used(&self) -> bool {
+        !self.ways.lock().unwrap().is_empty()
+    }
+
+    /// The door of one of the two.
+    pub(super) fn door(&self, own: usize) -> Door {
+        let (socket, ways, at) = (self.socket.clone(), self.ways.clone(), self.at);
+        let (gone, closed) = (self.gone.clone(), self.gone.clone());
+        let refuses = self.refuses[own].clone();
+        Door {
+            gateway: self.gateway.clone(),
+            enter: Arc::new(move |_| {
+                let gives = [&gone, &refuses]
+                    .iter()
+                    .all(|no| !no.load(Ordering::Relaxed));
+                gives.then(|| Seat {
+                    number: NUMBERS[own],
+                    side: Side::new(NUMBERS[own], &ticket(own)),
+                    udp: vec![at],
+                })
+            }),
+            dig: Arc::new(move || {
+                if closed.load(Ordering::Relaxed) {
+                    return Err(Closed);
+                }
                 let (to, from) = mpsc::channel();
                 Ok(Box::new(Hole {
                     socket: socket.clone(),
@@ -113,7 +150,7 @@ impl Made {
                     to,
                     from,
                 }))
-            })),
+            }),
         }
     }
 }

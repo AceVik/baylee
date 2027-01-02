@@ -66,7 +66,7 @@ fn seated(tag: u32, pitch: u16, cinema: Option<Cinema>) -> Side {
 /// Carries the letters until something is so, or for so long.
 fn carry(
     sides: &mut [Side; 2],
-    relay: Option<&relay::Made>,
+    relays: &[relay::Made],
     long: Duration,
     so: impl Fn(&[Side; 2]) -> bool,
 ) -> bool {
@@ -82,10 +82,9 @@ fn carry(
                     News::Stage(stage) => sides[own].stage = stage,
                     News::Over(end) => sides[own].over = Some(end),
                     News::Ringing { .. } => sides[own].rings = true,
-                    News::Way(call) => {
-                        if let Some(relay) = relay {
-                            sides[own].phone.order(relay.way(own, call));
-                        }
+                    News::Way { call, .. } => {
+                        let doors = relays.iter().map(|one| one.door(own)).collect();
+                        sides[own].phone.order(Order::Way { call, doors });
                     }
                     News::Reached | News::Missed { .. } => {}
                 }
@@ -121,24 +120,37 @@ fn voice(sound: &[f32], pitch: f32) -> f32 {
 }
 
 /// One rings, the other takes, both hear each other, and one hangs up.
-fn talk(sides: &mut [Side; 2], relay: Option<&relay::Made>) {
+fn talk(sides: &mut [Side; 2], relays: &[relay::Made]) {
+    begin(sides, relays);
+    hear(sides, relays);
+    sides[0].phone.order(Order::Leave);
+    let over = |side: &Side| side.over == Some(End::HungUp) && side.stage.is_none();
+    let long = Duration::from_secs(5);
+    assert!(carry(sides, relays, long, |sides| sides.iter().all(over)));
+}
+
+fn talking(sides: &[Side; 2]) -> bool {
+    let mut all = sides.iter();
+    all.all(|side| side.stage == Some(Stage::Talking))
+}
+
+fn begin(sides: &mut [Side; 2], relays: &[relay::Made]) {
     sides[0].phone.order(Order::Ring {
         id: Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0001),
         devices: vec![sides[1].me.clone()],
         film: false,
     });
     let long = Duration::from_secs(5);
-    assert!(carry(sides, relay, long, |sides| sides[1].rings));
+    assert!(carry(sides, relays, long, |sides| sides[1].rings));
     // Nobody listens before the call is taken.
     let quiet = |side: &Side| side.played.lock().unwrap().is_empty();
     assert!(sides.iter().all(quiet));
     sides[1].phone.order(Order::Take);
-    let talking = |sides: &[Side; 2]| {
-        let mut all = sides.iter();
-        all.all(|side| side.stage == Some(Stage::Talking))
-    };
-    assert!(carry(sides, relay, Duration::from_secs(12), talking));
-    carry(sides, relay, Duration::from_secs(3), |_| false);
+    assert!(carry(sides, relays, Duration::from_secs(12), talking));
+}
+
+fn hear(sides: &mut [Side; 2], relays: &[relay::Made]) {
+    carry(sides, relays, Duration::from_secs(3), |_| false);
     for (own, other) in [(0, 240.0), (1, 180.0)] {
         let played = sides[own].played.lock().unwrap();
         let found = voice(&played[played.len() - RATE as usize..], other);
@@ -149,11 +161,8 @@ fn talk(sides: &mut [Side; 2], relay: Option<&relay::Made>) {
         assert!(look.level.own > 0.2 && look.level.theirs > 0.2, "{look:?}");
         // A block, and the most that is ever kept for a device that ran dry.
         assert!(look.level.waits <= 90, "{look:?}");
-        assert_eq!(look.relayed, relay.is_some(), "{look:?}");
+        assert_eq!(look.relayed, !relays.is_empty(), "{look:?}");
     }
-    sides[0].phone.order(Order::Leave);
-    let over = |side: &Side| side.over == Some(End::HungUp) && side.stage.is_none();
-    assert!(carry(sides, relay, long, |sides| sides.iter().all(over)));
 }
 
 fn is_alone() -> bool {
@@ -167,19 +176,19 @@ fn is_alone() -> bool {
 #[test]
 fn two_phones_talk_over_real_sockets() {
     if !is_alone() {
-        talk(&mut [side(1, 180), side(2, 240)], None);
+        talk(&mut [side(1, 180), side(2, 240)], &[]);
     }
 }
 
 #[test]
-fn two_that_stay_unseen_talk_through_the_server() {
+fn two_that_stay_unseen_talk_over_a_gateway() {
     if is_alone() {
         return;
     }
     let mut sides = [side(3, 180), side(2, 240)];
     // One that does not want to be seen is enough.
     sides[1].phone.order(Order::Direct(false));
-    talk(&mut sides, Some(&relay::Made::new(true)));
+    talk(&mut sides, &[relay::Made::new("https://one.example", true)]);
 }
 
 #[test]
@@ -187,11 +196,58 @@ fn where_no_datagrams_get_through_a_tunnel_does() {
     if is_alone() {
         return;
     }
-    let mut sides = [side(1, 180), side(2, 240)];
+    talk(
+        &mut unseen(),
+        &[relay::Made::new("https://one.example", false)],
+    );
+}
+
+/// Two that do not want to be seen.
+fn unseen() -> [Side; 2] {
+    let sides = [side(1, 180), side(2, 240)];
     for side in &sides {
         side.phone.order(Order::Direct(false));
     }
-    talk(&mut sides, Some(&relay::Made::new(false)));
+    sides
+}
+
+fn two_gateways() -> [relay::Made; 2] {
+    ["https://one.example", "https://two.example"].map(|name| relay::Made::new(name, true))
+}
+
+/// The second gateway is asked when the first is gone during the call, and the
+/// two go on over it.
+#[test]
+fn a_gateway_that_dies_hands_the_call_to_the_next() {
+    if is_alone() {
+        return;
+    }
+    let (mut sides, relays) = (unseen(), two_gateways());
+    begin(&mut sides, &relays);
+    hear(&mut sides, &relays);
+    assert!(relays[0].is_used() && !relays[1].is_used());
+    relays[0].end();
+    let long = Duration::from_secs(5);
+    let lost = |sides: &[Side; 2]| !talking(sides);
+    assert!(carry(&mut sides, &relays, long, lost));
+    let long = Duration::from_secs(10);
+    assert!(carry(&mut sides, &relays, long, talking));
+    assert!(relays[1].is_used());
+    hear(&mut sides, &relays);
+}
+
+/// One end gets no place at the first gateway: the other, which has one,
+/// follows it to the second.
+#[test]
+fn both_go_where_both_get_a_place() {
+    if is_alone() {
+        return;
+    }
+    let (mut sides, relays) = (unseen(), two_gateways());
+    relays[0].refuse(0);
+    begin(&mut sides, &relays);
+    hear(&mut sides, &relays);
+    assert!(relays[1].is_used());
 }
 
 #[test]
@@ -202,7 +258,7 @@ fn a_phone_that_is_put_away_says_so() {
         devices: vec![sides[1].me.clone()],
         film: false,
     });
-    assert!(carry(&mut sides, None, Duration::from_secs(5), |sides| {
+    assert!(carry(&mut sides, &[], Duration::from_secs(5), |sides| {
         sides[1].rings
     }));
     let [caller, mut called] = sides;
@@ -297,17 +353,17 @@ fn a_camera_looks_only_while_it_may() {
     let (long, short) = (Duration::from_secs(5), Duration::from_millis(400));
     // Nobody rings.
     sides[1].phone.order(Order::Film(true));
-    assert!(!carry(&mut sides, None, short, runs(1)));
+    assert!(!carry(&mut sides, &[], short, runs(1)));
     sides[0].phone.order(Order::Ring {
         id: Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0003),
         devices: vec![sides[1].me.clone()],
         film: true,
     });
-    assert!(carry(&mut sides, None, long, |sides| sides[1].rings));
+    assert!(carry(&mut sides, &[], long, |sides| sides[1].rings));
     // It rings, and nobody took it.
-    assert!(!carry(&mut sides, None, short, runs(1)));
+    assert!(!carry(&mut sides, &[], short, runs(1)));
     sides[1].phone.order(Order::Take);
-    assert!(carry(&mut sides, None, long, runs(1)));
+    assert!(carry(&mut sides, &[], long, runs(1)));
     let own = || sides[1].phone.own(None);
     let until = Instant::now() + long;
     let size = loop {
@@ -319,38 +375,38 @@ fn a_camera_looks_only_while_it_may() {
     };
     assert_eq!(size, (640, 360));
     sides[1].phone.order(Order::Film(false));
-    assert!(carry(&mut sides, None, long, runs(0)));
-    carry(&mut sides, None, short, |_| false);
+    assert!(carry(&mut sides, &[], long, runs(0)));
+    carry(&mut sides, &[], short, |_| false);
     assert!(sides[1].phone.own(None).is_none());
     // Another one, which is not there, and the first again.
     sides[1].phone.order(Order::Film(true));
-    assert!(carry(&mut sides, None, long, runs(1)));
+    assert!(carry(&mut sides, &[], long, runs(1)));
     sides[1].phone.order(Order::Through(Some("gone".into())));
-    assert!(carry(&mut sides, None, long, |sides| {
+    assert!(carry(&mut sides, &[], long, |sides| {
         let film = sides[1].phone.look().film;
         !film.on && film.without == Some(Without::Camera(Refused::Missing))
     }));
     // Nobody is seen by a camera they did not ask for.
     sides[1].phone.order(Order::Through(None));
-    assert!(!carry(&mut sides, None, short, runs(1)));
+    assert!(!carry(&mut sides, &[], short, runs(1)));
     sides[1].phone.order(Order::Film(true));
-    assert!(carry(&mut sides, None, long, runs(1)));
-    assert!(carry(&mut sides, None, long, |sides| {
+    assert!(carry(&mut sides, &[], long, runs(1)));
+    assert!(carry(&mut sides, &[], long, |sides| {
         sides[1].phone.look().film.without.is_none()
     }));
     // The call is over, and the next one begins unseen.
     sides[0].phone.order(Order::Leave);
-    assert!(carry(&mut sides, None, long, runs(0)));
+    assert!(carry(&mut sides, &[], long, runs(0)));
     sides[1].phone.order(Order::Ring {
         id: Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0004),
         devices: vec![sides[0].me.clone()],
         film: false,
     });
-    assert!(!carry(&mut sides, None, short, runs(1)));
+    assert!(!carry(&mut sides, &[], short, runs(1)));
     assert!(sides[1].stage.is_some());
     // One who rings is seen by themselves at once.
     sides[1].phone.order(Order::Film(true));
-    assert!(carry(&mut sides, None, long, runs(1)));
+    assert!(carry(&mut sides, &[], long, runs(1)));
     drop(sides);
     let until = Instant::now() + long;
     while count.0.load(Ordering::Relaxed) > 0 {

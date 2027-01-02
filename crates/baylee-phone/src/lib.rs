@@ -26,4 +26,4 @@ pub use baylee_call::talk::State;
 pub use baylee_call::voice::Treatment;
 pub use baylee_call::wire::Coding;
 pub use desk::{Look, News, Order, Phone};
-pub use net::{Closed, Dig, Tunnel};
+pub use net::{Closed, Dig, Door, Enter, Seat, Tunnel};

@@ -15,12 +15,11 @@ use baylee_call::ring::{Device, End, Stage};
 use baylee_call::talk::{Deed, State, Talk};
 use baylee_call::voice::Treatment;
 use baylee_call::wire::Coding;
-use central_api::call::relay::Place;
 use uuid::Uuid;
 
 use crate::film::{Cinema, Films, Glass, Picture, Shown};
 use crate::first::Punctual;
-use crate::net::{self, Came, Dig, Net};
+use crate::net::{self, Came, Door, FURTHER, Net, Seat};
 use crate::sound::{Booth, Devices, Level, Sound, Wish};
 
 /// The sound networks keep whole frames on the stack.
@@ -31,8 +30,11 @@ const LOOKS: Duration = Duration::from_secs(1);
 const SHOWS: Duration = Duration::from_millis(50);
 /// Without a call nothing has to happen sooner.
 const RESTS: Duration = Duration::from_secs(5);
-/// How soon the server may be asked again for a place at its relay.
+/// How soon the server may be asked again for gateways.
 const ASKS: Duration = Duration::from_secs(8);
+/// How often it is asked while the call goes over one: its word holds for ten
+/// minutes.
+const RENEWS: Duration = Duration::from_secs(180);
 /// How many things are done before the sound has its turn again.
 const AT_ONCE: usize = 64;
 
@@ -77,14 +79,13 @@ pub enum Order {
     /// Whether the other side may see the own addresses, from the next call
     /// on. If not, the call goes through the server.
     Direct(bool),
-    /// The server's answer to [`News::Way`], and how to open its tunnel.
+    /// The server's answer to [`News::Way`].
     Way {
         /// The call it was asked for.
         call: Uuid,
-        /// The place.
-        place: Place,
-        /// For a network without datagrams.
-        dig: Option<Dig>,
+        /// The gateways it may go over, the best first. The other end is given
+        /// the same.
+        doors: Vec<Door>,
     },
 }
 
@@ -107,9 +108,14 @@ pub enum News {
         /// With pictures.
         film: bool,
     },
-    /// Ask the server for a place at its relay for this call, and give it as
+    /// Ask the server which gateways this call may go over, and say it with
     /// [`Order::Way`].
-    Way(Uuid),
+    Way {
+        /// The call.
+        call: Uuid,
+        /// The gateway it goes over now.
+        at: Option<String>,
+    },
     /// It rings at the other side.
     Reached,
     /// It is over.
@@ -146,6 +152,12 @@ pub struct Look {
 pub(crate) enum Word {
     Order(Order),
     Came(Came),
+    /// What a gateway answered to who asked it for a place in that turn.
+    Entered {
+        turn: u64,
+        gateway: String,
+        seat: Option<Seat>,
+    },
     Devices(Devices),
     Addresses(Vec<IpAddr>),
     /// A picture of the own camera, taken at `at` (1/90 000 s).
@@ -211,6 +223,7 @@ impl Phone {
                     films,
                     tag,
                     asked: None,
+                    seeks: None,
                     net,
                     booth: Booth::default(),
                     wish: Wish::default(),
@@ -301,8 +314,11 @@ struct Desk {
     /// Where nobody can be seen there are none.
     films: Option<Films>,
     tag: u32,
-    /// For which call the server was asked for a place, and when.
+    /// For which call the server was asked for gateways, and when.
     asked: Option<(Uuid, Instant)>,
+    /// The line has no way, and from then on looks over a second gateway for
+    /// one. Most find a direct way before.
+    seeks: Option<Instant>,
     net: Net,
     booth: Booth,
     wish: Wish,
@@ -335,8 +351,11 @@ impl Desk {
                 self.sound = self.booth.work(&mut self.talk, now);
                 self.deeds(now);
             }
-            if self.net.wait().is_some_and(|wait| wait <= now) && !self.net.tick(now) {
-                self.ask(now, true);
+            if self.net.wait(self.seeks).is_some_and(|wait| wait <= now) {
+                self.net.tick(now, self.seeks);
+            }
+            if self.seeks.is_some() || self.net.relayed() {
+                self.ask(now);
             }
             if self.shows <= now {
                 self.show(now);
@@ -346,7 +365,8 @@ impl Desk {
             if self.on {
                 next = next.min(self.sound);
             }
-            next = self.net.wait().map_or(next, |wait| next.min(wait));
+            let net = self.net.wait(self.seeks);
+            next = net.map_or(next, |wait| next.min(wait));
             let mut word = match words.recv_timeout(next.saturating_duration_since(Instant::now()))
             {
                 Ok(word) => word,
@@ -388,6 +408,14 @@ impl Desk {
                 if let Some(films) = &mut self.films {
                     films.wants(&mut self.talk, bits);
                 }
+            }
+            Word::Entered {
+                turn,
+                gateway,
+                seat,
+            } => {
+                self.net.entered(now, turn, &gateway, seat);
+                self.net.tick(now, self.seeks);
             }
             Word::Devices(devices) if self.on => self.booth.set(devices),
             Word::Addresses(all) if self.talks => {
@@ -433,10 +461,11 @@ impl Desk {
             Order::Hide(hidden) => self.talk.hide(hidden),
             Order::Treat(treatment) => self.talk.treat(treatment),
             Order::Direct(direct) => self.net.direct(direct),
-            Order::Way { call, place, dig } => {
+            Order::Way { call, doors } => {
                 if self.talk.id() == Some(call) {
                     let first = self.talk.with().is_some_and(|with| self.tag < with);
-                    self.net.relay(now, place, dig, first);
+                    self.net.doors(now, doors, first);
+                    self.net.tick(now, self.seeks);
                 }
             }
             Order::Listen(listens) => {
@@ -469,7 +498,7 @@ impl Desk {
                     self.net.renew(now, &net::addresses());
                     let places = self.net.places(now);
                     self.talk.here(&places);
-                    self.ask(now, self.net.wait().is_none());
+                    self.ask(now);
                     continue;
                 }
                 Deed::Tell { to, letter } => News::Tell { to, letter },
@@ -504,18 +533,25 @@ impl Desk {
         }
     }
 
-    /// Asks the server for a place: once for each call, and again when there
-    /// is still none or it leads nowhere.
-    fn ask(&mut self, now: Instant, again: bool) {
+    /// Asks the server for gateways: at once for each call, again when those it
+    /// named lead nowhere, and before its word for them runs out.
+    fn ask(&mut self, now: Instant) {
         let Some(call) = self.talk.id() else { return };
         let asked = self.asked.filter(|(asked, _)| *asked == call);
-        if asked.is_none_or(|(_, when)| again && now - when > ASKS) {
+        let every = if self.net.hopes() { RENEWS } else { ASKS };
+        if asked.is_none_or(|(_, when)| now - when > every) {
             self.asked = Some((call, now));
-            self.tell(News::Way(call));
+            let at = self.net.at();
+            self.tell(News::Way { call, at });
         }
     }
 
     fn stage(&mut self, now: Instant, stage: Option<Stage>) {
+        self.seeks = match stage {
+            Some(Stage::Joining) => Some(now + FURTHER),
+            Some(Stage::Mending) => Some(now),
+            _ => None,
+        };
         match stage {
             None => {
                 self.net.close();
