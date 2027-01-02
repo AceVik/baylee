@@ -9,6 +9,8 @@ mod aliases;
 #[path = "central/server.rs"]
 mod server;
 use server::{Served, serve};
+#[path = "e2e_central/calls.rs"]
+mod calls;
 #[path = "e2e_central/chat.rs"]
 mod chat;
 #[path = "e2e_central/private_decks.rs"]
@@ -271,6 +273,7 @@ enum Scenario {
     Single,
     Runners,
     Carousel,
+    Calls,
     /// `ranked::replication::across`, each in a database of its own.
     #[cfg(feature = "test-packages")]
     Across(&'static str, AcrossRun),
@@ -289,6 +292,7 @@ impl Scenario {
             Self::Single => "central_single_test",
             Self::Runners => "central_runners_test",
             Self::Carousel => "central_carousel_test",
+            Self::Calls => "central_calls_test",
             #[cfg(feature = "test-packages")]
             Self::Across(database, _) => database,
         }
@@ -321,6 +325,7 @@ fn integration(scenario: Scenario) {
             Scenario::Carousel => {
                 return ranked::runners::carousel(&runtime, &served, &store, &operator);
             }
+            Scenario::Calls => return calls::run(&runtime, &served, &store, &operator),
             #[cfg(feature = "test-packages")]
             Scenario::Across(_, run) => return run(&runtime, &served, &store, &operator),
             Scenario::Migration => {}

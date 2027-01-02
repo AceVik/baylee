@@ -211,6 +211,9 @@ enum Central {
         /// Run the account migration and sign-in scenario without ranked hosts.
         #[arg(long, conflicts_with_all = ["challenges_only", "ranked_only", "ai_players_only", "across", "goes_on", "more", "next"])]
         sign_in_only: bool,
+        /// Only two friends' call over the gateways Central names.
+        #[arg(long, conflicts_with_all = ["sign_in_only", "challenges_only", "ranked_only", "ai_players_only", "across", "goes_on", "more", "next"])]
+        calls_only: bool,
         /// Exercise only challenge generation, play, recovery and evaluation.
         #[arg(long)]
         challenges_only: bool,
@@ -473,6 +476,7 @@ fn central_task(check: Central) -> (&'static str, anyhow::Result<i32>) {
         ),
         Central::Integration {
             sign_in_only,
+            calls_only,
             challenges_only,
             ranked_only,
             ai_players_only,
@@ -491,6 +495,8 @@ fn central_task(check: Central) -> (&'static str, anyhow::Result<i32>) {
                 exercise_failure,
                 if sign_in_only {
                     central::Only::SignIn
+                } else if calls_only {
+                    central::Only::Calls
                 } else if challenges_only {
                     central::Only::Challenges
                 } else if ranked_only {

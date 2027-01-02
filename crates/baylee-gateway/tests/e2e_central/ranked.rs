@@ -37,14 +37,14 @@ fn ranked_two_gateways_settle_and_restore_home() {
     super::integration(super::Scenario::Ranked);
 }
 
-struct Registered {
+pub(super) struct Registered {
     gateway: common::Gateway,
     id: Id,
     token: Token,
-    origin: String,
+    pub(super) origin: String,
 }
 
-fn registered(
+pub(super) fn registered(
     rt: &Runtime,
     served: &Served,
     store: &AccountStore,

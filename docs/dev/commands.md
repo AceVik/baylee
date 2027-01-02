@@ -192,6 +192,7 @@ cargo dev central gate                        # same full gate with an owned syn
 cargo dev central gate --features             # same feature gate with an owned synthetic PostgreSQL 18 fixture
 cargo dev stack gate [--features] [--workspace] # full/feature gate with an owned native PostgreSQL 18 (no Docker)
 cargo dev central integration --sign-in-only    # account migration, password and device sign-in, restore and renewal without ranked hosts
+cargo dev central integration --calls-only      # only two friends' call over two real gateways that Central names, by UDP and by web socket
 cargo dev central integration --challenges-only # only the real Daily/Weekly pipeline and recovery regressions
 cargo dev central integration --ranked-only     # single-host ranked, a host that comes back, the ranked runners, and real mirrored engine failover and settlement
 cargo dev central integration --ranked-only --next <folder> # the same, with the hosts updated to another build in the middle of their matches (docs/central-login.md)

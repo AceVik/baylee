@@ -318,6 +318,8 @@ pub enum Only {
     Everything,
     /// Account migration, sign-in, device restore and renewal.
     SignIn,
+    /// Two friends' call over the gateways Central names.
+    Calls,
     /// Challenge generation, play, recovery and evaluation.
     Challenges,
     /// The cross-gateway ranked queue, game and settlement, the ranked
@@ -342,6 +344,7 @@ impl Only {
     fn selection(self, special: bool) -> (&'static str, u64, u64) {
         match self {
             Self::AiPlayers => ("e2e_central::ranked::runners::", 2, 1200),
+            Self::Calls => ("e2e_central::calls::", 1, 300),
             Self::Ranked => ("e2e_central::ranked::", 5, 2100),
             Self::Across => ("e2e_central::ranked::replication::across::", 7, 3000),
             Self::GoesOn => ("e2e_central::ranked::replication::goes_on::", 10, 7200),
@@ -351,7 +354,7 @@ impl Only {
                 1,
                 300,
             ),
-            Self::Everything | Self::Challenges | Self::SignIn => ("e2e_central::", 6, 2400),
+            Self::Everything | Self::Challenges | Self::SignIn => ("e2e_central::", 7, 2700),
         }
     }
 }
@@ -385,7 +388,7 @@ pub fn integration(
     );
     let options = cargo_options(config)?;
     let publisher = integration_publisher()?;
-    let special = only == Only::SignIn
+    let special = matches!(only, Only::SignIn | Only::Calls)
         || challenges_only
         || std::env::var("BAYLEE_CENTRAL_ADVENT_UI").as_deref() == Ok("1")
         || publisher.is_some()
@@ -411,7 +414,7 @@ pub fn integration(
         crate::secret::hex(32)?,
         crate::secret::hex(32)?,
     );
-    // Six scenarios, four with whole ranked games, in one cluster: 114 MB of
+    // Seven scenarios, four with whole ranked games, in one cluster: 114 MB of
     // data at the end, and the WAL beside it bounded to a quarter of the
     // filesystem (`fixture::wal_bounds`). The tmpfs counts against the
     // container's memory, which peaked at 425 of 512 MiB on 256 MiB
@@ -492,6 +495,7 @@ const DATABASES: &[&str] = &[
     "central_single_test",
     "central_runners_test",
     "central_carousel_test",
+    "central_calls_test",
 ];
 
 /// Those of the joint test's cases. An empty one is 7.5 MB, so only it makes
@@ -593,7 +597,8 @@ mod tests {
         let (name, count, _) = Only::SignIn.selection(false);
         assert!(name.starts_with("e2e_central::central_login_"));
         assert_eq!(count, 1);
-        assert_eq!(Only::Everything.selection(false).1, 6);
+        assert_eq!(Only::Everything.selection(false).1, 7);
+        assert_eq!(Only::Calls.selection(true).0, "e2e_central::calls::");
     }
 
     #[test]
@@ -670,6 +675,7 @@ mod tests {
             "central_replica_test",
             "central_runners_test",
             "central_carousel_test",
+            "central_calls_test",
         ] {
             assert!(sql.contains(&format!("CREATE DATABASE {db} OWNER central_migrator;")));
             assert!(sql.contains(&format!(
