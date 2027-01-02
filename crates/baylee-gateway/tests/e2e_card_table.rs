@@ -135,7 +135,24 @@ async fn a_gateway_that_is_only_started_fills_its_own_card_table() {
         (unknown.legal, unknown.unknown),
         (false, vec![index("Island")])
     );
-    // Not a card of this build: no fault of the route.
+    // Cards no game takes: all of them, for their player to replace.
+    let waiting = said(
+        &gw,
+        "standard",
+        &["56 Forest", "3 Chaos Orb", "1 Shahrazad"],
+    );
+    assert!(!waiting.legal);
+    assert_eq!(
+        waiting.unplayable,
+        ["Chaos Orb", "Shahrazad"].map(|name| {
+            baylee_cards::decks::known_by_name(name)
+                .expect("a real card")
+                .get()
+        })
+    );
+    assert_eq!(waiting.incomplete, waiting.unplayable.first().copied());
+    assert!(waiting.reason.unwrap().contains("Chaos Orb and Shahrazad"));
+    // Not a card at all: no fault of the route.
     let made_up = said(&gw, "standard", &["60 No Such Card"]);
     assert!(!made_up.legal && made_up.reason.is_some());
     assert_eq!(ask(&gw, "modern", &["60 Forest"]).0, 400);

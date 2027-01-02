@@ -33,12 +33,9 @@ impl DeckBuilder {
     ) -> Option<&'static CardDef> {
         let row = self.card(slot)?;
         if self.limited().is_some()
-            || self.blocked(row.index).is_some()
             || self.count_of(slot, Zone::Main) > 0
             || self.count_of(slot, Zone::Side) > 0
-            || self
-                .list()
-                .is_some_and(|list| list.rules.status(&row.oracle_id) == Some(ListStatus::Banned))
+            || !self.fits_format(slot)
         {
             return None;
         }
@@ -51,16 +48,46 @@ impl DeckBuilder {
         {
             return None;
         }
-        let format = self.held_format();
-        if format != formats::FREEFORM {
-            let verdict = formats::card_legality(def.index, format, self.pool_facts.as_deref())?;
-            if verdict == Legality::NotLegal
-                || (verdict == Legality::Banned && self.list().is_none())
-            {
-                return None;
-            }
-        }
         Some(def)
+    }
+
+    /// Whether a card may be proposed for this deck: one a game takes, not
+    /// blocked here, not banned by the deck's list, and legal in its format
+    /// as far as that is known.
+    fn fits_format(&self, slot: usize) -> bool {
+        self.fits(slot, false)
+    }
+
+    /// The same for a card that replaces another. Offline no legality is known
+    /// at all, and then any card may be one.
+    pub(in crate::deckbuilder) fn may_replace(&self, slot: usize) -> bool {
+        self.fits(slot, self.pool_facts.is_none())
+    }
+
+    fn fits(&self, slot: usize, unknown: bool) -> bool {
+        let Some(row) = self.card(slot) else {
+            return false;
+        };
+        let Some(def) = definition(row) else {
+            return false;
+        };
+        if self.blocked(row.index).is_some()
+            || self
+                .list()
+                .is_some_and(|list| list.rules.status(&row.oracle_id) == Some(ListStatus::Banned))
+        {
+            return false;
+        }
+        let format = self.held_format();
+        if format == formats::FREEFORM {
+            return true;
+        }
+        match formats::card_legality(def.index, format, self.pool_facts.as_deref()) {
+            None => unknown,
+            Some(Legality::NotLegal) => false,
+            Some(Legality::Banned) => self.list().is_some(),
+            Some(_) => true,
+        }
     }
 
     /// Up to two new cards matching the chosen role in the current result

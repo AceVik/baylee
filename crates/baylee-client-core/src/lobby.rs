@@ -38,6 +38,7 @@ pub mod shelf;
 pub mod strips;
 pub mod tablerules;
 mod team_names;
+pub mod wanted;
 
 use crate::deckbuilder::DeckBuilder;
 use crate::i18n::{Lang, Phrase};
@@ -441,9 +442,13 @@ pub struct DeckSummary {
     /// The last save, in unix seconds (WG-3); zero from an older gateway.
     #[serde(default)]
     pub updated_at: u64,
-    /// Main-deck copies this build cannot play (WG-3).
+    /// The copies in it no game takes yet, sideboard and commanders among them.
     #[serde(default)]
     pub unplayable: u32,
+    /// The first of those cards by their place in the card ledger. Empty from
+    /// a gateway before 0.6.1.
+    #[serde(default)]
+    pub missing: Vec<u32>,
     /// The picture of a deck without commanders: its signature card,
     /// shaped as a [`Leader`] (WG-3). `None` for a commander deck,
     /// whose [`Self::leaders`] are its picture.

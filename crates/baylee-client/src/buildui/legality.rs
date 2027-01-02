@@ -23,6 +23,140 @@ pub(super) fn sign(standing: Standing) -> (char, Color) {
     }
 }
 
+/// How many of the deck's cards no game takes, in red, with a press that lists
+/// them alone and back. `None` for a deck that is ready.
+pub(super) fn waiting_strip(commands: &mut Commands, env: &Env) -> Option<Entity> {
+    let kit = env.kit;
+    let m = kit.m;
+    let lang = env.lang();
+    let deck = env.deck();
+    let copies = deck.counts().waiting;
+    let named = deck.waiting_line(lang)?;
+    let only = deck.only_waiting();
+    let strip = commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                min_height: m.px(34.0),
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                column_gap: m.px(8.0),
+                padding: UiRect::axes(m.px(12.0), m.px(4.0)),
+                margin: UiRect::bottom(m.px(6.0)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(waiting::GROUND),
+            BorderColor::all(tokens::MISSING),
+            crate::lobby::HoverHint(named),
+            Pickable::default(),
+        ))
+        .id();
+    let sign = glyph(
+        commands,
+        kit,
+        crate::hud::glyph::HOURGLASS,
+        m.small,
+        tokens::DANGER,
+    );
+    let said = cell(
+        commands,
+        kit,
+        &Phrase::DecksUnplayable.fill_count(lang, copies as usize, &[]),
+        m.small,
+        tokens::DANGER,
+        true,
+    );
+    let space = spring(commands);
+    let show = link(
+        commands,
+        kit,
+        if only {
+            Phrase::DeckWaitingAll
+        } else {
+            Phrase::DeckWaitingShow
+        }
+        .text(lang),
+        (
+            Press::Build(BuildPress::ShowWaiting(!only)),
+            stop("waiting"),
+        ),
+    );
+    commands
+        .entity(strip)
+        .add_children(&[sign, said, space, show]);
+    if deck.limited().is_none()
+        && let Some(&first) = deck.waiting_slots().first()
+    {
+        let replace = controls::button_compact_squared(
+            commands,
+            kit,
+            None,
+            Phrase::CardReplace.text(lang),
+            Weight::Secondary,
+            Live::Yes,
+            (
+                Press::Build(BuildPress::Replace(first)),
+                crate::lobby::HoverHint(Phrase::CardReplaceTip.text(lang).to_owned()),
+                stop("replace"),
+            ),
+        );
+        commands.entity(strip).add_child(replace);
+    }
+    Some(strip)
+}
+
+/// The same in one button, for the deck board and the phone's rail, which have
+/// no room for the strip: it opens the replacement, which has them all.
+pub(super) fn waiting_button(commands: &mut Commands, env: &Env) -> Option<Entity> {
+    let kit = env.kit;
+    let m = kit.m;
+    let lang = env.lang();
+    let deck = env.deck();
+    let named = deck.waiting_line(lang)?;
+    let &first = deck.waiting_slots().first()?;
+    let sign = glyph(
+        commands,
+        kit,
+        crate::hud::glyph::HOURGLASS,
+        m.small,
+        tokens::DANGER,
+    );
+    let many = usize::try_from(deck.counts().waiting).unwrap_or(usize::MAX);
+    let said = Phrase::DeckWaitingShort.fill_count(lang, many, &[]);
+    let said = cell(commands, kit, &said, m.small, tokens::DANGER, true);
+    let button = commands
+        .spawn((
+            Role::Row,
+            Node {
+                min_height: if m.touch() {
+                    px_fixed(m.hit)
+                } else {
+                    m.px(24.0)
+                },
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                column_gap: m.px(7.0),
+                padding: UiRect::axes(m.px(10.0), m.px(2.0)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(waiting::GROUND),
+            crate::ambience::Feel::tinting_to(waiting::GROUND, waiting::GROUND_HOT),
+            BorderColor::all(tokens::MISSING),
+            Press::Build(BuildPress::Replace(first)),
+            stop("waiting"),
+            crate::lobby::HoverHint(named),
+            Pickable::default(),
+        ))
+        .add_children(&[sign, said])
+        .id();
+    Some(button)
+}
+
 /// The overview's status bar at the bottom of the deck column: matches the
 /// pool footer's minimum height (`38px`) when clean, wraps its headline and
 /// primary advisory cleanly without mid-word clipping when long, carries all
@@ -41,7 +175,12 @@ pub(super) fn foot(commands: &mut Commands, holder: Entity, env: &Env) {
     for problem in &overview.problems {
         extra_notes.push((problem.text.clone(), tokens::DANGER));
     }
+    // The strip above this bar says which cards wait.
+    let waits = deck.waiting_line(lang);
     for problem in deck.problems(lang) {
+        if waits.as_ref() == Some(&problem.message) {
+            continue;
+        }
         let color = if problem.blocking {
             tokens::DANGER
         } else {
@@ -51,19 +190,13 @@ pub(super) fn foot(commands: &mut Commands, holder: Entity, env: &Env) {
             extra_notes.push((problem.message, color));
         }
     }
-    let shaky = deck.counts().shaky;
-    if shaky > 0 {
-        let said = if shaky == 1 {
-            Phrase::BuildShakyOne.text(lang).to_string()
-        } else {
-            Phrase::BuildShakyMany.fill(lang, &[&shaky.to_string()])
-        };
-        extra_notes.push((said, tokens::GOLD));
-    }
     for missing in deck.missing() {
         extra_notes.push((Phrase::DroppedCards.fill(lang, &[missing]), tokens::DANGER));
     }
 
+    if let Some(strip) = waiting_strip(commands, env) {
+        commands.entity(holder).add_child(strip);
+    }
     let bar = commands
         .spawn((
             Node {

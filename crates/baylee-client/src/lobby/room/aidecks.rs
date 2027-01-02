@@ -337,8 +337,8 @@ pub(in crate::lobby) fn refusal(
     deck: &DeckSummary,
     lang: Lang,
 ) -> Option<String> {
-    if let Some(card) = deck.blocked.first() {
-        return Some(card.sentence(lang));
+    if let Some(why) = baylee_client_core::lobby::shelf::not_ready(lang, deck) {
+        return Some(why);
     }
     if !names_formats(game) {
         return None;

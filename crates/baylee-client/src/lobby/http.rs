@@ -970,14 +970,46 @@ fn decode_pool(lang: Lang, body: &str) -> LobbyEvent {
         cards: Vec<baylee_client_core::PoolCard>,
         #[serde(default)]
         has_text: bool,
+        /// Said from 0.6.1 on: the answer holds every real card, and a deck
+        /// with any of them can be saved.
+        #[serde(default)]
+        keeps_unplayable: bool,
     }
     serde_json::from_str::<PoolBody>(body).map_or_else(
         |_| unreadable(lang, Phrase::ThePool),
-        |b| LobbyEvent::Pool {
-            cards: b.cards,
-            has_text: b.has_text,
+        |mut b| {
+            if !b.keeps_unplayable {
+                add_waiting(&mut b.cards);
+            }
+            LobbyEvent::Pool {
+                cards: b.cards,
+                has_text: b.has_text,
+                keeps_waiting: b.keeps_unplayable,
+            }
         },
     )
+}
+
+/// Adds the cards an older gateway leaves out of its pool, as ones no game
+/// there takes: a deck that names them keeps them, and its player can see
+/// what to replace, instead of being told that the cards do not exist.
+fn add_waiting(cards: &mut Vec<baylee_client_core::PoolCard>) {
+    use baylee_client_core::deckbuilder::Coverage;
+
+    if cards.is_empty() {
+        return;
+    }
+    let served: std::collections::HashSet<u32> = cards.iter().map(|card| card.index).collect();
+    cards.extend(
+        baylee_cards::pool::every_row()
+            .iter()
+            .filter(|card| !served.contains(&card.index))
+            .map(|card| baylee_client_core::PoolCard {
+                coverage: Coverage::Unimplemented,
+                note: None,
+                ..baylee_client_core::PoolCard::from_registry(card)
+            }),
+    );
 }
 
 /// `GET /lobby/llm-profiles`: `{"profiles": [...]}`.
@@ -1058,11 +1090,42 @@ const fn carries_a_password(request: &LobbyRequest) -> bool {
     )
 }
 
+/// Why no game takes a deck with these cards, by this client's own names for
+/// them.
+pub(super) fn cannot_be_played(
+    lang: Lang,
+    cards: impl IntoIterator<Item = baylee_core::ids::CardIndex>,
+) -> String {
+    Phrase::DeckNotReadyWhy.fill(lang, &[&named_cards(cards)])
+}
+
+/// The first of these cards by name, and a sign that there are more.
+pub(super) fn named_cards(cards: impl IntoIterator<Item = baylee_core::ids::CardIndex>) -> String {
+    /// How many of them are named.
+    const NAMED: usize = 8;
+    let mut names = cards
+        .into_iter()
+        .filter_map(|card| Some(baylee_cards::known(card)?.name()));
+    let mut said: Vec<&str> = names.by_ref().take(NAMED).collect();
+    if names.next().is_some() {
+        said.push("\u{2026}");
+    }
+    said.join(", ")
+}
+
 pub(super) fn gateway_error(lang: Lang, response: &ehttp::Response) -> String {
     /// Every refusal the gateway sends has this shape.
     #[derive(serde::Deserialize)]
     struct Body {
         error: String,
+        /// The cards a deck was turned away for. Said by this client's own
+        /// names for them, so that no word of it is the gateway's.
+        #[serde(default)]
+        unplayable: Vec<Unplayable>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Unplayable {
+        index: u32,
     }
 
     if let Some(refusal) = baylee_protocol::refusal::Refusal::read(&response.bytes) {
@@ -1074,6 +1137,12 @@ pub(super) fn gateway_error(lang: Lang, response: &ehttp::Response) -> String {
         .map_or_else(
             || Phrase::GatewayAnswered.fill(lang, &[&response.status.to_string()]),
             |b| match b.error.as_str() {
+                _ if !b.unplayable.is_empty() => cannot_be_played(
+                    lang,
+                    b.unplayable
+                        .iter()
+                        .map(|card| baylee_core::ids::CardIndex::new(card.index)),
+                ),
                 "invalid display name" => Phrase::AccountNameHint.text(lang).to_string(),
                 "weak password" | "invalid password" => {
                     Phrase::AccountPasswordInvalid.text(lang).to_string()

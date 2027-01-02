@@ -63,6 +63,11 @@ pub(crate) enum Destructive {
     /// (`account`).
     // PLATFORM(browser): asked by the account page of a Central session.
     SignOutOthers(usize),
+    /// The deck for the next game holds cards no game takes yet: not a loss
+    /// to confirm but a way on, which opens the deck to replace them.
+    NotReady {
+        deck: String,
+    },
     /// Signing out with a chair or an unfinished deck.
     SignOut {
         at_table: bool,
@@ -90,9 +95,25 @@ impl Destructive {
             Destructive::RemovePicture => "remove-picture",
             Destructive::TakeName(_) => "take-name",
             Destructive::SignOutOthers(_) => "sign-out-others",
+            Destructive::NotReady { .. } => "deck-not-ready",
             Destructive::SignOut { .. } => "sign-out",
         }
     }
+}
+
+/// Whether the deck for the next game cannot be taken to one. Asks then
+/// whether to repair it, in place of a request the gateway would refuse.
+pub(super) fn not_ready(state: &mut LobbyState) -> bool {
+    let Some(deck) = state
+        .lobby
+        .next_deck()
+        .filter(|deck| deck.unplayable > 0)
+        .map(|deck| deck.id.clone())
+    else {
+        return false;
+    };
+    state.confirmation = Some(Destructive::NotReady { deck });
+    true
 }
 
 pub(super) fn accept(state: &mut LobbyState) -> Option<LobbyRequest> {
@@ -144,6 +165,13 @@ pub(super) fn accept(state: &mut LobbyState) -> Option<LobbyRequest> {
             None
         }
         Destructive::LeaveHosting(game) => state.lobby.leave_table(&game),
+        Destructive::NotReady { deck } => {
+            let index = state.lobby.decks().iter().position(|d| d.id == deck)?;
+            state.commander_pick = None;
+            state.build = crate::buildui::BuildUi::opened();
+            state.build.repair = true;
+            state.lobby.edit_deck(index)
+        }
         Destructive::RemovePlayer { game, seat, player } => {
             let request = state.lobby.remove_player(&game, seat, &player);
             if request.is_none() && state.lobby.busy() {
@@ -260,6 +288,7 @@ pub(super) fn draw(
                 .map_or("", |g| g.name.as_str()),
             Phrase::LeaveHostingHint,
         ),
+        Destructive::NotReady { .. } => (Phrase::DeckNotReady, "", Phrase::DeckNotReadyHint),
         Destructive::RemovePlayer { player, .. } => (
             Phrase::RemovePlayerQuestion,
             player.as_str(),
@@ -325,9 +354,13 @@ pub(super) fn draw(
             return;
         }
     };
-    // Neither deletes anything, though a name is taken for good.
+    let unready = match action {
+        Destructive::NotReady { deck } => state.lobby.decks().iter().find(|d| &d.id == deck),
+        _ => None,
+    };
+    // None of them deletes anything, though a name is taken for good.
     let (kind, tone) = match action {
-        Destructive::TakeName(_) | Destructive::SignOutOthers(_) => {
+        Destructive::TakeName(_) | Destructive::SignOutOthers(_) | Destructive::NotReady { .. } => {
             (DialogKind::Warning, SplitTone::Accent)
         }
         _ => (DialogKind::Destructive, SplitTone::Danger),
@@ -339,12 +372,19 @@ pub(super) fn draw(
         Press::Shared(SharedPress::CancelDestructive),
         kind,
     );
+    if unready.is_some() {
+        // It names cards, and a phone on its side has more room across.
+        commands
+            .entity(panel)
+            .entry::<Node>()
+            .and_modify(|mut node| node.max_width = px(620));
+    }
     let subtitle = match action {
         Destructive::ForgetGateway(url) if chosen != *url => Some(url.as_str()),
         Destructive::SignOutGuest {
             to_gateways: true, ..
         } => Some(guest_handle(state)),
-        _ => None,
+        _ => unready.map(|deck| deck.name.as_str()),
     };
     let head = dialog_header(
         commands,
@@ -354,7 +394,7 @@ pub(super) fn draw(
         subtitle,
         kind,
     );
-    let both;
+    let (both, ready, comes);
     let mut body = said.text(lang);
     if matches!(
         action,
@@ -366,7 +406,34 @@ pub(super) fn draw(
         both = format!("{body}\n{}", Phrase::BuildDiscardBody.text(lang));
         body = &both;
     }
+    if let Some(deck) = unready {
+        let many = client_core::lobby::shelf::unplayable_badge(lang, deck.unplayable);
+        // An older gateway says how many, and not which.
+        let names = super::http::named_cards(
+            deck.missing
+                .iter()
+                .map(|card| baylee_core::ids::CardIndex::new(*card)),
+        );
+        ready = if names.is_empty() {
+            format!("{many}\n{body}")
+        } else {
+            format!("{many}: {names}\n{body}")
+        };
+        body = &ready;
+    }
+    let soon = unready.is_some_and(|deck| super::preview::any_comes(&deck.missing));
+    if soon {
+        comes = format!("{body}\n{}", Phrase::CardsSoon.text(lang));
+        body = &comes;
+    }
     let hint = dialog_body(commands, fonts, metrics, body);
+    if soon {
+        commands.entity(hint).insert(crate::shellkit::waiting::Soon);
+    }
+    if let Some(deck) = unready.filter(|deck| !deck.missing.is_empty()) {
+        let strip = missing_strip(commands, &deck.missing);
+        commands.entity(hint).insert_child(0, strip);
+    }
     let cancel = split_button(
         commands,
         fonts,
@@ -379,6 +446,7 @@ pub(super) fn draw(
     let yes_phrase = match action {
         Destructive::ForgetGateway(_) | Destructive::RemovePlayer { .. } => Phrase::SeatRemove,
         Destructive::DeleteBuildDeck(_) => Phrase::Delete,
+        Destructive::NotReady { .. } => Phrase::DeckRepair,
         Destructive::SignOutGuest {
             to_gateways: true, ..
         } => Phrase::ShellSwitchGateway,
@@ -1021,11 +1089,43 @@ fn headed(
     head
 }
 
+/// The cards a deck waits for, small and side by side; pointing at one shows
+/// it large.
+fn missing_strip(commands: &mut Commands, cards: &[u32]) -> Entity {
+    let pictures: Vec<Entity> = cards
+        .iter()
+        .take(baylee_core::deckdigest::MISSING)
+        .map(|card| {
+            let hover = super::hover_of_index(*card);
+            let picture =
+                super::thumbnails::spawn_sized(commands, &hover, px(30), px(42), px_fixed(3.0));
+            commands
+                .entity(picture)
+                .insert((hover, Pickable::default()));
+            picture
+        })
+        .collect();
+    commands
+        .spawn((
+            Node {
+                width: percent(100),
+                column_gap: px(5),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&pictures)
+        .id()
+}
+
 fn dialog_body(commands: &mut Commands, fonts: &UiFonts, metrics: Metrics, text: &str) -> Entity {
     commands
         .spawn((
             Node {
                 width: percent(100),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(10),
                 padding: UiRect::axes(px(14), px(12)),
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),

@@ -210,13 +210,15 @@ impl DeckBuilder {
     #[must_use]
     pub fn board_hits(&self, columns: &[Column]) -> Vec<Card> {
         let query = crate::cardquery::parse(self.deck_search.text());
+        let only_waiting = self.only_waiting();
         columns
             .iter()
             .flat_map(|col| &col.cards)
             .copied()
             .filter(|c| {
                 self.card(c.slot).is_some_and(|card| {
-                    crate::cardsearch::pool_card_matches(&query, card, self.surface())
+                    !(only_waiting && card.plays())
+                        && crate::cardsearch::pool_card_matches(&query, card, self.surface())
                 })
             })
             .collect()

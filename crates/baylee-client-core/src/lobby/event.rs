@@ -33,12 +33,15 @@ pub enum LobbyEvent {
     LoggedOut,
     /// The account's decks.
     Decks(Vec<DeckSummary>),
-    /// The playable card pool.
+    /// Every card a deck may hold, each saying whether a game takes it.
     Pool {
-        /// Every card the engine can play.
+        /// The cards.
         cards: Vec<crate::deckbuilder::PoolCard>,
         /// Whether the gateway could serve rules text with them.
         has_text: bool,
+        /// Whether a deck with cards no game takes can be saved where this
+        /// player's decks are kept (`keeps_unplayable` of `GET /pool`).
+        keeps_waiting: bool,
     },
     /// The cards blocked on the gateway (`GET /cards/blocked`), asked
     /// beside the pool; never offline.

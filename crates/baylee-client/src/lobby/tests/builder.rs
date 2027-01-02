@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)] // this module's own vocabulary
 use super::*;
+use client_core::deckbuilder::Offer;
 
 #[test]
 fn a_deck_can_be_opened_edited_and_thrown_away_from_the_list() {
@@ -104,6 +105,7 @@ fn a_redrawn_pool_button_does_not_add_its_new_neighbour() {
         .apply(LobbyEvent::Pool {
             cards,
             has_text: true,
+            keeps_waiting: true,
         });
     app.update();
     let after = press_target(&mut app, add);
@@ -145,7 +147,9 @@ fn the_builder_screen_builds_with_its_controls() {
         Press::Build(BuildPress::ToggleSyntax),
         Press::Build(BuildPress::ToggleHideInDeck),
         Press::Build(BuildPress::ToggleHideInSideboard),
-        Press::Build(BuildPress::TogglePlayable),
+        Press::Build(BuildPress::SetOffer(Offer::Playable)),
+        Press::Build(BuildPress::SetOffer(Offer::All)),
+        Press::Build(BuildPress::SetOffer(Offer::Missing)),
         Press::Build(BuildPress::CycleSort),
         Press::Build(BuildPress::TogglePoolGrouped),
         Press::Build(BuildPress::SetPoolView(crate::buildui::PoolView::Grid)),
@@ -858,14 +862,21 @@ fn the_filter_panel_says_when_a_chip_is_filtering_as_well() {
     app.update();
     press(&mut app, Press::Build(BuildPress::ToggleFilterPanel));
 
-    // The switch is on by default, so the line is up before anything is
-    // picked — which is the case it was written for.
+    // Every card is offered by default, so there is nothing to say yet.
+    let said = labels(&mut app).join(" | ");
+    assert!(
+        !said.contains("Chips are narrowing this list as well"),
+        "{said}"
+    );
+    press(
+        &mut app,
+        Press::Build(BuildPress::SetOffer(Offer::Playable)),
+    );
     let said = labels(&mut app).join(" | ");
     let playable = Phrase::FilterChipPlayable.text(Lang::En);
     assert!(
         said.contains("Chips are narrowing this list as well"),
-        "the panel said nothing about the chip that was already filtering: \
-         {said}"
+        "the panel said nothing about the switch that is filtering: {said}"
     );
     assert!(said.contains(playable), "and did not name it: {said}");
 
@@ -896,7 +907,7 @@ fn the_filter_panel_says_when_a_chip_is_filtering_as_well() {
         &mut app,
         Press::Build(BuildPress::SetKind(Some("Creature"))),
     );
-    press(&mut app, Press::Build(BuildPress::TogglePlayable));
+    press(&mut app, Press::Build(BuildPress::SetOffer(Offer::All)));
     let said = labels(&mut app).join(" | ");
     assert!(
         !said.contains("Chips are narrowing this list as well"),
@@ -1501,6 +1512,7 @@ fn a_pool_reply_from_the_previous_language_cannot_replace_the_current_one() {
             LobbyEvent::Pool {
                 cards: Vec::new(),
                 has_text: false,
+                keeps_waiting: true,
             },
         ));
     app.update();

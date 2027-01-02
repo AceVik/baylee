@@ -62,6 +62,8 @@ mod replay_links;
 mod running;
 #[path = "schema/tallies.rs"]
 mod tallies;
+#[path = "schema/wanted_cards.rs"]
+mod wanted_cards;
 #[path = "schema/world_encounter.rs"]
 mod world_encounter;
 

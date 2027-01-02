@@ -1331,9 +1331,11 @@ version = "0.6.0-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
+ "baylee-cards-index",
  "baylee-cards-pool",
  "baylee-cardtext",
  "baylee-core",
+ "flate2",
  "serde",
  "sha2 0.11.3",
  "uuid",

@@ -15,7 +15,7 @@
 use super::{BuildMenu, BuildUi, DeckTab, Env, Layout, Nav, Pane, SaveState};
 use crate::cardmat::UiCards;
 use baylee_client_core::deckbuilder::{
-    BuildField, DeckBuilder, Entry, Grouping, Rarity, SectionKey, Sort, SortDir, Zone,
+    BuildField, DeckBuilder, Entry, Grouping, Offer, Rarity, SectionKey, Sort, SortDir, Zone,
     transfer::Transfer,
 };
 use baylee_client_core::deckled::Led;
@@ -43,6 +43,7 @@ pub(crate) struct Holders {
     pub(crate) sheet: Option<Entity>,
     pub(crate) picker: Option<Entity>,
     pub(crate) transfer: Option<Entity>,
+    pub(crate) replace: Option<Entity>,
 }
 
 impl Default for Holders {
@@ -64,6 +65,7 @@ impl Default for Holders {
             sheet: None,
             picker: None,
             transfer: None,
+            replace: None,
         }
     }
 }
@@ -153,7 +155,7 @@ struct ToolbarKey {
     rarity: Option<Rarity>,
     hide_in_deck: bool,
     hide_in_sideboard: bool,
-    playable: bool,
+    offer: Offer,
     fav_deck: bool,
     fav_global: bool,
     fav_counts: (usize, usize),
@@ -219,7 +221,7 @@ struct OverKey {
     rarity: Option<Rarity>,
     hide_in_deck: bool,
     hide_in_sideboard: bool,
-    playable: bool,
+    offer: Offer,
     fav_deck: bool,
     fav_global: bool,
     colors: Vec<char>,
@@ -259,6 +261,7 @@ struct BodyKey {
     tab: DeckTab,
     entries: Vec<Entry>,
     main: Vec<Entry>,
+    only_waiting: bool,
     grouping: Grouping,
     collapsed: Vec<SectionKey>,
     lit: Option<baylee_client_core::deckbuilder::Group>,
@@ -291,7 +294,7 @@ struct CheckKey {
 #[derive(Clone, PartialEq)]
 struct FootKey {
     problems: Vec<(bool, String)>,
-    shaky: u32,
+    waiting: (u32, bool),
     missing: Vec<String>,
     check: CheckKey,
     counted: Led,
@@ -360,7 +363,7 @@ struct SheetKey {
     rarity: Option<Rarity>,
     hide_in_deck: bool,
     hide_in_sideboard: bool,
-    playable: bool,
+    offer: Offer,
     fav_deck: bool,
     fav_global: bool,
     colors: Vec<char>,
@@ -405,6 +408,7 @@ struct Keys {
     sheet: Option<SheetKey>,
     picker: Option<Option<super::cardwindow::WindowKey>>,
     transfer: Option<Option<TransferKey>>,
+    replace: Option<Option<super::replace::Key>>,
 }
 
 /// The builder as drawn: its holders, and what each section was drawn from.
@@ -631,6 +635,13 @@ impl Retained {
                 None => {}
             },
         );
+        drawn += redraw(
+            commands,
+            h.replace,
+            &mut k.replace,
+            super::replace::key(env),
+            |c, at| super::replace::sheet(c, at, env),
+        );
         drawn
     }
 }
@@ -718,7 +729,7 @@ fn toolbar_key(env: &Env) -> ToolbarKey {
         rarity: deck.rarity(),
         hide_in_deck: deck.hide_in_deck(),
         hide_in_sideboard: deck.hide_in_sideboard(),
-        playable: deck.playable_only(),
+        offer: deck.offer(),
         fav_deck: env.ui().fav_deck,
         fav_global: env.ui().fav_global,
         fav_counts: (
@@ -783,7 +794,7 @@ fn over_key(env: &Env) -> OverKey {
         rarity: deck.rarity(),
         hide_in_deck: deck.hide_in_deck(),
         hide_in_sideboard: deck.hide_in_sideboard(),
-        playable: deck.playable_only(),
+        offer: deck.offer(),
         fav_deck: env.ui().fav_deck,
         fav_global: env.ui().fav_global,
         colors: deck.colors().to_vec(),
@@ -855,6 +866,7 @@ fn body_key(env: &Env) -> BodyKey {
         },
         entries: deck.entries(shown).to_vec(),
         main: deck.entries(Zone::Main).to_vec(),
+        only_waiting: deck.only_waiting(),
         grouping: ui.grouping,
         collapsed: ui.collapsed.clone(),
         lit: ui.lit,
@@ -894,7 +906,7 @@ fn foot_key(env: &Env) -> FootKey {
             .into_iter()
             .map(|p| (p.blocking, p.message))
             .collect(),
-        shaky: deck.counts().shaky,
+        waiting: (deck.counts().waiting, deck.only_waiting()),
         missing: deck.missing().to_vec(),
         check: check_key(env),
         counted: deck.led(),
@@ -994,7 +1006,7 @@ fn sheet_key(env: &Env) -> SheetKey {
         rarity: deck.rarity(),
         hide_in_deck: deck.hide_in_deck(),
         hide_in_sideboard: deck.hide_in_sideboard(),
-        playable: deck.playable_only(),
+        offer: deck.offer(),
         fav_deck: ui.fav_deck,
         fav_global: ui.fav_global,
         colors: deck.colors().to_vec(),

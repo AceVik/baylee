@@ -192,7 +192,8 @@ deck holds, one `+` (Shift: the other list) and `⋯`. Under the search, one
 chip row: the colour identity's six discs, the type and mana value chips in
 force, *Filters* (a rail of card type, mana value and what to show; a sheet
 on a phone — rarity, set and format are the search's and the gear's, and the
-rail offers none of them), Playable only, the order, Clear; `?` in the box opens what the
+rail offers none of them), the switch between all cards, those that play and those
+that are missing, the order, Clear; `?` in the box opens what the
 search understands, a press inserting the example. The deck side has its
 commander slot, tabs Main · Sideboard · Stats, the list grouped by type, mana
 value or colour with folding, rows with `− n +` and `⋯`; Stats is the curve
@@ -274,7 +275,7 @@ it (`.claude/skills/bevy/SKILL.md`; the layout test is
   you mean …?" where a spelling is near, and a magnifier that opens the
   search to answer it. Above the list: the deck's name, Paste (over the
   list), Clear, and Reset, which is off while nothing was changed; then
-  three filter chips with their counts (all, unknown, placeholders), the
+  three filter chips with their counts (all, unknown, not playable yet), the
   search box (the builder's query language over the pool: a found card is
   added with `+` or to the sideboard, a pill says how many the list already
   holds) and the mark that shows the text as it was pasted. With a deck in

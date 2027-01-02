@@ -392,7 +392,7 @@ fn read_cards_ahead() {
     drop(
         std::thread::Builder::new()
             .name("card list".into())
-            .spawn(baylee_cards::pool::rows),
+            .spawn(baylee_cards::pool::every_row),
     );
 }
 
@@ -544,6 +544,7 @@ impl Offline {
                             leaders: digest.leaders,
                             signature: digest.signature,
                             unplayable: digest.unplayable,
+                            missing: digest.missing,
                             updated_at: d.effective_updated_at(),
                             // Nothing is blocked where no gateway is asked.
                             blocked: Vec::new(),
@@ -553,12 +554,13 @@ impl Offline {
             )
             }
             LobbyRequest::LoadPool => LobbyEvent::Pool {
-                cards: baylee_cards::pool::rows().iter().map(client_core::deckbuilder::PoolCard::from_registry).collect(),
+                cards: baylee_cards::pool::every_row().iter().map(client_core::deckbuilder::PoolCard::from_registry).collect(),
                 // No catalog, so no rules text and no translated names. The
                 // builder draws every card as textless and says so once,
                 // which is the same thing it does against a gateway that has
                 // no `DATABASE_URL`.
                 has_text: false,
+                keeps_waiting: true,
             },
             LobbyRequest::LoadPrintings { card } => LobbyEvent::Printings {
                 card,
@@ -1157,13 +1159,20 @@ impl Offline {
             let Some(deck) = deck else {
                 return LobbyEvent::Failed("a chair has no deck".to_string());
             };
-            match baylee_cards::decks::from_lines(
+            match baylee_cards::decks::read_lines(
                 &deck.name,
                 &deck.cards,
                 &deck.sideboard,
                 &deck.commanders,
             ) {
-                Ok(loaded_deck) => loaded.push(loaded_deck),
+                Ok(read) => {
+                    let missing = read.unplayable();
+                    if !missing.is_empty() {
+                        let why = super::http::cannot_be_played(lang, missing);
+                        return LobbyEvent::Failed(format!("{}: {why}", deck.name));
+                    }
+                    loaded.push(read);
+                }
                 Err(why) => return LobbyEvent::Failed(format!("{}: {why}", deck.name)),
             }
         }
@@ -1460,16 +1469,13 @@ fn rows_of(cards: &[baylee_cards::decks::DeckCard]) -> Vec<String> {
 /// offered rather than refused so the picker opens and shows the player what
 /// their card will be drawn as.
 fn reference_printing(card: u32) -> Option<client_core::deckbuilder::Printing> {
-    let def = baylee_cards::all().find(|d| d.index.get() == card)?;
+    let def = baylee_cards::known(baylee_core::ids::CardIndex::new(card))?;
     let rarity = baylee_cards::sides::rarity(def.index).map_or_default(|r| r.word().to_string());
     Some(client_core::deckbuilder::Printing {
         scryfall_id: def.scryfall_id.to_string(),
         oracle_id: def.oracle_id.to_string(),
         rarity,
-        layout: if baylee_cards::pool::rows()
-            .iter()
-            .any(|c| c.index == card && c.has_back_image)
-        {
+        layout: if baylee_cards::pool::row_of(def.index).is_some_and(|c| c.has_back_image) {
             "transform".to_string()
         } else {
             String::new()
@@ -1942,7 +1948,8 @@ mod tests {
         assert!(listed(&mut offline));
     }
 
-    /// The builder's pool offline is the registry, whole.
+    /// The builder's pool offline is the registry, whole, and every other real
+    /// card after it.
     ///
     /// The number is what matters: a mapping that dropped a card, or one that
     /// only offered the finished ones, would still produce a working screen —
@@ -1950,10 +1957,14 @@ mod tests {
     /// cannot get back.
     #[test]
     fn the_offline_pool_is_every_card_the_engine_knows() {
-        let LobbyEvent::Pool { cards, has_text } = offline().ask(LobbyRequest::LoadPool) else {
+        let LobbyEvent::Pool {
+            cards, has_text, ..
+        } = offline().ask(LobbyRequest::LoadPool)
+        else {
             panic!("asking for the pool answers a pool")
         };
-        assert_eq!(cards.len(), baylee_cards::count());
+        let compiled = baylee_cards::count();
+        assert_eq!(cards.len(), compiled + baylee_cards::unbuilt::all().len());
         assert!(!has_text, "there is no catalog offline");
     }
 

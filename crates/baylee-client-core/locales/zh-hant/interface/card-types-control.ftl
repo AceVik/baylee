@@ -46,7 +46,6 @@ ZoneDeck = Deck
 ZoneSideboard = Sideboard
 NoArtForPrinting = 此版本沒有圖片
 NoRulesText = 沒有規則敘述 – 此 Gateway 沒有卡牌目錄
-NotAsPrinted = { $coverage } – 此牌的運作與印刷內容不同
 AddToDeck = + Deck
 AddToSideboard = + Sideboard
 MoveToSideboard = → Sideboard
@@ -59,7 +58,7 @@ HeldInSideboard = Sideboard 中有 { $count } 張
 HeldInBoth = Deck 中有 { $count } 張，Sideboard 中有 { $sideboard } 張
 CoverageGenerated = 未測試
 CoveragePartial = 部分實作
-CoverageStub = 尚未實作
+CoverageStub = 尚未製作
 TabMain = 主牌 { $count }
 TabSide = Sideboard { $count }
 EmptyTheDeck = 清空 Deck
@@ -74,7 +73,7 @@ ThinOnLands =
     }
 ShakyCards =
     { $count ->
-       *[other] { $count } 張牌尚未完全實作，運作將與印刷內容不同：{ $names }。
+       *[other] { $count } 張牌尚不可用：{ $names }。Deck 會保留，但在替換之前任何對局都不接受它。
     }
 CardUnderneath = 下方
 CardAttached = 結附

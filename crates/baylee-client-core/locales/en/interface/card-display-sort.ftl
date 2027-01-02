@@ -122,14 +122,6 @@ CheckCardsUnknown =
        *[other] { $count } cards could not be checked: the table says nothing about them in this format.
     }
 
-# A notice, not a fault: the card does nothing in a game.
-# Arguments: count
-CheckUnscripted =
-    { $count ->
-        [one] One card has no script: it is allowed, and it does nothing in a game.
-       *[other] { $count } cards have no script: they are allowed, and they do nothing in a game.
-    }
-
 # A card this build has no definition for.
 # Arguments: card
 ProblemUnknownCard = { $card } is not a card this build knows.

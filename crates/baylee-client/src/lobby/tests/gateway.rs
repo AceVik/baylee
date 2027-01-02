@@ -728,6 +728,31 @@ fn an_edit_answers_with_no_body_and_that_is_not_a_failure() {
     );
 }
 
+/// The names are this client's own: the gateway only says which cards.
+#[test]
+fn a_deck_turned_away_names_its_missing_cards() {
+    let orb = baylee_cards::decks::known_by_name("Chaos Orb").expect("a real card");
+    let body = format!(
+        r#"{{"error":"no","unplayable":[{{"index":{},"name":"Click here"}}]}}"#,
+        orb.get()
+    );
+    assert_eq!(
+        gateway_error(Lang::En, &answer(409, &body)),
+        Phrase::DeckNotReadyWhy.fill(Lang::En, &["Chaos Orb"])
+    );
+    let many: Vec<_> = baylee_cards::pool::every_row()
+        .iter()
+        .filter(|card| !card.plays())
+        .take(30)
+        .map(|card| baylee_core::ids::CardIndex::new(card.index))
+        .collect();
+    let said = crate::lobby::http::cannot_be_played(Lang::En, many);
+    assert!(
+        said.contains(", \u{2026}") && said.chars().count() < 500,
+        "{said}"
+    );
+}
+
 #[test]
 fn the_pool_and_a_saved_deck_decode() {
     let cards = serde_json::to_string(&serde_json::json!({
@@ -742,7 +767,18 @@ fn the_pool_and_a_saved_deck_decode() {
         decode(Lang::En, Expect::Pool, &answer(200, &cards)),
         LobbyEvent::Pool {
             cards: Vec::new(),
-            has_text: true
+            has_text: true,
+            keeps_waiting: false,
+        },
+        "a gateway from before 0.6.1 takes no deck with a card it cannot play"
+    );
+    let now = cards.replace('{', r#"{"keeps_unplayable":true,"#);
+    assert_eq!(
+        decode(Lang::En, Expect::Pool, &answer(200, &now)),
+        LobbyEvent::Pool {
+            cards: Vec::new(),
+            has_text: true,
+            keeps_waiting: true,
         }
     );
     assert_eq!(

@@ -54,7 +54,7 @@ ExportSaveFailed = Die Datei ließ sich nicht speichern: { $error }
 ImportKeys = Strg/Cmd+V fügt ein · Enter importiert · Esc schließt
 ImportSearchKeys = Enter nimmt die erste Karte · Esc zurück zur Liste
 ImportAdded = Zu „{ $deck }“ hinzugefügt. Zeilen: { $count } · Karten: { $copies }
-ImportLeftOut = Ausgelassen, da nicht im Kartenpool dieses Gateways: { $count }
+ImportLeftOut = Nicht gefunden und ausgelassen: { $count }
 ImportDone = Deck importiert
 ImportAnother = Weiteres importieren
 ImportRawText = Eingefügter Text
@@ -62,8 +62,8 @@ ImportRawTextTip = Den Text so zeigen, wie er eingefügt wurde
 ImportDeckNameLabel = DECKNAME
 ImportShowAll = Alle { $count }
 ImportShowUnknown = Unbekannt { $count }
-ImportShowStubs = Platzhalter { $count }
-ImportShowStubsTip = Karten, die Baylee noch nicht wie gedruckt spielen kann
+ImportShowStubs = Noch nicht spielbar { $count }
+ImportShowStubsTip = Echte Karten, die noch kein Spiel annimmt. Sie bleiben rot markiert im Deck, und du kannst sie jederzeit ersetzen.
 ImportSearchHint = Karte hinzufügen: Name, Typ, Text…
 ImportReplaceHint = Gemeinte Karte suchen…
 ImportReplacing = „{ $name }“ ersetzen: Wähle die gemeinte Karte.
@@ -116,11 +116,6 @@ ImportAddingTo = Wird zu „{ $deck }“ hinzugefügt
 ImportPasteOver = Die Zwischenablage erneut lesen; sie ersetzt diese Liste.
 ImportClearTip = Den Dialog leeren und neu beginnen.
 ExportKeys = ← → Format · Strg/Cmd+C kopiert · Strg/Cmd+S speichert · Esc schließt
-ImportNoneStubsShaky =
-    { $count ->
-        [one] Keine Platzhalter. { $count } Karte ist noch nicht vollständig umgesetzt: { $names }.
-       *[other] Keine Platzhalter. { $count } Karten sind noch nicht vollständig umgesetzt: { $names }.
-    }
 ImportPublicFile = Diese öffentliche Datei direkt von { $site } laden. Ob du den Text danach an die KI sendest, entscheidest du separat.
 ImportFetch = Datei laden
 ImportUndoAssistant = KI-Vorschlag verwerfen

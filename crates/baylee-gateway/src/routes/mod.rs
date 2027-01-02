@@ -33,6 +33,7 @@ mod table_view;
 mod tables;
 mod terms;
 mod tickets;
+pub(crate) mod wanted;
 pub(crate) mod watch;
 
 pub(crate) use catalog::*;

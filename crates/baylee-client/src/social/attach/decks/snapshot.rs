@@ -12,7 +12,7 @@ fn zone(lines: &[String]) -> Option<Vec<(u32, u16)>> {
             let n = u16::try_from(row.count).ok()?;
             (1..=999)
                 .contains(&n)
-                .then_some((baylee_cards::decks::by_name(&row.name)?.get(), n))
+                .then_some((baylee_cards::decks::known_by_name(&row.name)?.get(), n))
         })
         .collect()
 }
@@ -31,7 +31,7 @@ pub(super) fn read(rows: &Rows) -> Option<Attachment> {
         commanders: rows
             .commanders
             .iter()
-            .map(|s| Some(baylee_cards::decks::by_name(s)?.get()))
+            .map(|s| Some(baylee_cards::decks::known_by_name(s)?.get()))
             .collect::<Option<_>>()?,
     })
 }
@@ -98,7 +98,7 @@ pub(super) fn local(deck: &Attachment, lang: Lang) -> Option<Rows> {
     else {
         return None;
     };
-    let card = |id: u32| Some(baylee_cards::by_index(CardIndex::new(id))?.name());
+    let card = |id: u32| Some(baylee_cards::known(CardIndex::new(id))?.name());
     let lines = |rows: &[(u32, u16)]| {
         rows.iter()
             .map(|&(id, n)| Some(format!("{n} {}", card(id)?)))
@@ -160,7 +160,7 @@ pub(super) fn cards(deck: &Attachment, other: Option<&Attachment>) -> Vec<(u32, 
             } else {
                 n.to_string()
             };
-            let name = baylee_cards::by_index(CardIndex::new(id)).map_or("?", |d| d.name());
+            let name = baylee_cards::known(CardIndex::new(id)).map_or("?", |d| d.name());
             (id, format!("{prefix}{count}  {name}"))
         })
         .collect()

@@ -190,7 +190,7 @@ impl Attachment {
             Self::Media(file) => file.valid(),
             Self::Sticker { id } => (1..=0x00ff_ffff).contains(id),
             Self::Card { card, print } => {
-                baylee_cards::by_index(baylee_core::ids::CardIndex::new(*card)).is_some()
+                baylee_cards::known(baylee_core::ids::CardIndex::new(*card)).is_some()
                     && print.as_ref().is_none_or(super::BodyPrint::valid)
             }
         }

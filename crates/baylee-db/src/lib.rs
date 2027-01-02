@@ -89,6 +89,7 @@ pub mod social;
 pub mod stats;
 pub mod terms;
 pub mod usernames;
+pub mod wanted;
 pub mod world_encounter;
 
 use anyhow::{Context, Result};

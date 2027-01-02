@@ -47,6 +47,7 @@ mod untrusted {
         s.lobby.apply(LobbyEvent::Pool {
             cards: crate::lobby::tests::pool_cards(),
             has_text: true,
+            keeps_waiting: true,
         });
         let id = String::from("room");
         s.lobby.apply(LobbyEvent::Seated(SeatHandover {

@@ -54,7 +54,7 @@ ExportSaveFailed = Не удалось сохранить файл: { $error }
 ImportKeys = Ctrl/Cmd+V вставляет · Enter импортирует · Esc закрывает
 ImportSearchKeys = Enter выбирает первую карту · Esc возвращает к списку
 ImportAdded = Добавлено в «{ $deck }». Строк: { $count } · Карт: { $copies }
-ImportLeftOut = Пропущено, нет в наборе карт этого шлюза: { $count }
+ImportLeftOut = Не найдены и пропущены: { $count }
 ImportDone = Колода импортирована
 ImportAnother = Импортировать ещё
 ImportRawText = Вставленный текст
@@ -62,8 +62,8 @@ ImportRawTextTip = Показать текст в точности как вст
 ImportDeckNameLabel = НАЗВАНИЕ КОЛОДЫ
 ImportShowAll = Все { $count }
 ImportShowUnknown = Неизвестные { $count }
-ImportShowStubs = Заглушки { $count }
-ImportShowStubsTip = Карты, которые Baylee пока не может разыграть как написано
+ImportShowStubs = Пока не играбельны { $count }
+ImportShowStubsTip = Настоящие карты, которые пока не принимает ни одна игра. Они остаются в колоде с красной пометкой, и вы можете заменить их в любой момент.
 ImportSearchHint = Добавить карту: название, тип, текст…
 ImportReplaceHint = Найдите нужную карту…
 ImportReplacing = Замена «{ $name }»: выберите нужную карту.
@@ -120,13 +120,6 @@ ImportAddingTo = Добавление в «{ $deck }»
 ImportPasteOver = Прочитать буфер обмена заново; это заменит список.
 ImportClearTip = Очистить окно и начать заново.
 ExportKeys = ← → формат · Ctrl/Cmd+C копирует · Ctrl/Cmd+S сохраняет · Esc закрывает
-ImportNoneStubsShaky =
-    { $count ->
-        [one] Заглушек нет. { $count } карта ещё не полностью реализована: { $names }.
-        [few] Заглушек нет. { $count } карты ещё не полностью реализованы: { $names }.
-        [many] Заглушек нет. { $count } карт ещё не полностью реализованы: { $names }.
-       *[other] Заглушек нет. { $count } карты ещё не полностью реализовано: { $names }.
-    }
 ImportPublicFile = Запросить этот публичный файл напрямую с { $site }. Будет загружен только файл. Отправка его текста ИИ выбирается отдельно.
 ImportFetch = Загрузить файл
 ImportUndoAssistant = Отменить чтение ИИ

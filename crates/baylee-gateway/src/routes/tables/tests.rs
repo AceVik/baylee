@@ -93,6 +93,61 @@ fn a_commander_in_no_row_is_added_and_two_of_them_leave_one_row_each() {
     assert_eq!(leaders, [index("Forest"), index("Island")]);
 }
 
+/// A card with a definition that claims less than is printed.
+fn partial() -> &'static str {
+    baylee_cards::all()
+        .find(|def| matches!(def.coverage, baylee_cards::dsl::Coverage::Partial(_)))
+        .expect("a card that is only partly read")
+        .name()
+}
+
+/// One funnel: whatever list a card no game takes lies in, the deck reads and
+/// is not played, and the refusal names every such card once.
+#[test]
+fn a_deck_with_a_card_nobody_can_play_reads_and_is_not_dealt() {
+    let partial = partial();
+    let holding = |card: &str| deck(&["59 Forest", &format!("1 {card}")], &[]);
+    let mut decks = vec![holding("Chaos Orb"), holding(partial)];
+    let mut side = deck(&["60 Forest"], &[]);
+    side.sideboard = vec!["2 Chaos Orb".into()];
+    decks.push(side);
+    decks.push(deck(&["60 Forest"], &["Chaos Orb"]));
+    for deck in &decks {
+        assert!(read_deck(deck).is_ok(), "{:?}", deck.cards);
+        let (status, Json(body)) = loaded_deck(deck).expect_err("refused");
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body.unplayable.len(), 1, "{:?}", deck.cards);
+        assert!(body.error.contains(&body.unplayable[0].name));
+    }
+    let both = deck(
+        &["4 Chaos Orb", &format!("2 {partial}"), "1 Chaos Orb"],
+        &[],
+    );
+    let (_, Json(body)) = loaded_deck(&both).expect_err("refused");
+    let named: Vec<&str> = body.unplayable.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(named, ["Chaos Orb", partial], "each once");
+}
+
+/// A chair whose deck was sat down by something that did not ask, such as a
+/// room kept over a restart into a build with fewer cards, still starts no
+/// game.
+#[test]
+fn a_room_does_not_start_with_a_deck_that_holds_such_a_card() {
+    let blocks = Blocks::default();
+    let seats = [
+        chair(0, SeatKind::Human, Some(deck(&["60 Forest"], &[]))),
+        chair(
+            1,
+            SeatKind::Human,
+            Some(deck(&["59 Forest", "1 Chaos Orb"], &[])),
+        ),
+    ];
+    assert_eq!(
+        status(room_preset(&blocks, &seats, 7)),
+        Some(StatusCode::CONFLICT)
+    );
+}
+
 #[test]
 fn a_stored_deck_that_no_longer_reads_is_refused_and_not_dealt_short() {
     for bad in ["251 Forest", "1 No Such Card", "Forest", "0 Forest"] {

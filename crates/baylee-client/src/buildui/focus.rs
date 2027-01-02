@@ -218,7 +218,7 @@ pub(crate) fn light_the_cursor(
         let want = if nav == Nav::Deck(at.0) {
             tokens::SELECTED
         } else {
-            ROW_GROUND
+            at.1
         };
         if feel.base != want {
             feel.base = want;

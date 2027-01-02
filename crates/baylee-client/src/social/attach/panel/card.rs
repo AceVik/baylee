@@ -7,7 +7,10 @@ use crate::{
     lobby::{preview::editions::Catalog, thumbnails},
     social::rows::ChatCardLink,
 };
-use baylee_client_core::social::{BodyPrint, SuggestItem};
+use baylee_client_core::{
+    deckbuilder::PoolCard,
+    social::{BodyPrint, SuggestItem},
+};
 use bevy::{prelude::*, ui::CalculatedClip};
 
 #[derive(Component)]
@@ -109,10 +112,7 @@ impl Paint<'_> {
         c.entity(row).add_child(names);
         let title = self.label(c, names, &card.name, self.inks.ink, 13.);
         c.entity(title).insert(tf_bold(self.fonts, z(13.)));
-        if card.english_name != card.name {
-            self.label(c, names, &card.english_name, self.inks.soft, 11.);
-        }
-        self.label(c, names, &card.type_line, self.inks.soft, 10.);
+        self.about(c, names, card);
         if let Some(mana) = crate::manaui::spawn_cost(c, self.fonts, &card.mana_cost, z(13.)) {
             c.entity(row).add_child(mana);
         }
@@ -130,6 +130,47 @@ impl Paint<'_> {
         }
         self.action(c, row, pick, Action::Picture, glyph::SEND, P::LinkPicture);
         true
+    }
+
+    /// What stands under a found card's name, in one line: a second runs into
+    /// the next row.
+    fn about(&self, c: &mut Commands, names: Entity, card: &PoolCard) {
+        let about = c
+            .spawn((
+                Node {
+                    min_width: px(0),
+                    column_gap: zpx(6.),
+                    overflow: Overflow::clip(),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        c.entity(names).add_child(about);
+        if let Some(why) = card.waiting() {
+            // First, and never cut: the picture is small for its sign.
+            let word = self.label(
+                c,
+                about,
+                why.badge().text(self.lang),
+                crate::shellkit::tokens::DANGER,
+                10.,
+            );
+            c.entity(word)
+                .insert(tf_bold(self.fonts, z(10.)))
+                .entry::<Node>()
+                .and_modify(|mut n| n.flex_shrink = 0.);
+        }
+        let mut said = Vec::with_capacity(2);
+        if card.english_name != card.name {
+            said.push(card.english_name.as_str());
+        }
+        if card.waiting().is_none() {
+            said.push(card.type_line.as_str());
+        }
+        if !said.is_empty() {
+            self.label(c, about, &said.join(" \u{b7} "), self.inks.soft, 10.);
+        }
     }
 
     fn action(

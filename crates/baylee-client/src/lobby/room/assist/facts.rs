@@ -53,7 +53,7 @@ pub(super) fn facts(state: &LobbyState) -> Facts {
         own,
         format: deck.format.clone(),
         illegal: aidecks::breaks_its_format(deck),
-        blocked: !deck.blocked.is_empty(),
+        blocked: !deck.ready(),
     };
     let own = state.lobby.decks();
     let mut decks: Vec<Offered> = own.iter().map(|deck| offered(deck, true)).collect();

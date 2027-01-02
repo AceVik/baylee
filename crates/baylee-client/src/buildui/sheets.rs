@@ -193,6 +193,17 @@ pub(super) fn menu(commands: &mut Commands, holder: Entity, env: &Env) {
                 items.push(item(to.text(lang), BuildPress::MoveRow(at)));
             }
             if deck.limited().is_none() {
+                if let Some(slot) = deck
+                    .entries(zone)
+                    .get(at)
+                    .map(|entry| entry.slot)
+                    .filter(|slot| deck.card(*slot).is_some_and(|card| !card.plays()))
+                {
+                    items.push(item(
+                        Phrase::CardReplace.text(lang),
+                        BuildPress::Replace(slot),
+                    ));
+                }
                 items.push(item(
                     Phrase::BuildChoosePrinting.text(lang),
                     BuildPress::PickRowPrint(at),

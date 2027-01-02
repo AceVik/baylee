@@ -46,7 +46,6 @@ ZoneDeck = デッキ
 ZoneSideboard = サイドボード
 NoArtForPrinting = この印刷版の画像はありません
 NoRulesText = ルール・テキストなし – このGatewayにはカードカタログがありません
-NotAsPrinted = { $coverage } – このカードは印刷どおりには動作しません
 AddToDeck = + デッキ
 AddToSideboard = + サイドボード
 MoveToSideboard = → サイドボード
@@ -74,7 +73,7 @@ ThinOnLands =
     }
 ShakyCards =
     { $count ->
-       *[other] { $count }枚はまだ完全に実装されておらず、印刷どおりには動作しません：{ $names }。
+       *[other] { $count }枚がまだ使用できません：{ $names }。デッキは保存されますが、差し替えるまで対戦には使えません。
     }
 CardUnderneath = 下にあるカード
 CardAttached = ついているカード

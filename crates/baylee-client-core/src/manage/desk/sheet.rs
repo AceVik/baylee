@@ -732,6 +732,15 @@ impl Column {
         self
     }
 
+    /// In the copy of the table and on a row's own page, never in the table:
+    /// what a program reads and a person does not.
+    #[must_use]
+    pub fn only_copied(mut self) -> Self {
+        self.least = f32::INFINITY;
+        self.spare = u8::MAX;
+        self
+    }
+
     /// Takes so much of the room left over.
     #[must_use]
     pub fn growing(mut self, grow: f32) -> Self {
@@ -808,6 +817,9 @@ pub struct Cell {
     pub copied: Option<String>,
     /// What stands beside it once one points at it: the server's own word.
     pub hint: Option<String>,
+    /// The card it names, by `CardIndex`: its picture stands before the words
+    /// and the whole card beside them once one points at the row.
+    pub card: Option<u32>,
 }
 
 impl Cell {

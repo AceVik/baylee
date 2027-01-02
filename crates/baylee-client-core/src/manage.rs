@@ -48,6 +48,7 @@ pub mod statistics;
 pub mod sums;
 pub mod tables;
 pub mod today;
+pub mod wanted_cards;
 
 pub use answers::{Acts, Barred, Kind, Live, Metrics, Overview, Role, Stage, Table};
 pub use history::{Column, History};

@@ -163,6 +163,7 @@ impl<'a> Checker<'a> {
         if !complaints.is_empty() {
             return Verdict::refused(complaints);
         }
+        // Names every card the engine does not play completely, too.
         let registration = match baylee_cards::ranked::registration(
             format.as_str(),
             &main,
@@ -199,13 +200,6 @@ impl<'a> Checker<'a> {
             if self.excluded.contains(&card.index) {
                 complaints.push(format!(
                     "«{}» is excluded for this deck's pilot by its exclusion list",
-                    name_of(card.index)
-                ));
-            }
-            if !complete(card.index) {
-                complaints.push(format!(
-                    "«{}» is not fully scripted in this build, and Ranked takes only cards the \
-                     engine plays completely",
                     name_of(card.index)
                 ));
             }

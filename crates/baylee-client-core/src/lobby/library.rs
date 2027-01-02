@@ -44,7 +44,7 @@ pub struct HouseDeck {
     /// A deck without commanders: its picture.
     #[serde(default)]
     pub signature: Option<Leader>,
-    /// Main-deck copies this build cannot play.
+    /// The copies in it no game takes yet, sideboard and commanders among them.
     #[serde(default)]
     pub unplayable: u32,
     /// Its cards blocked on this gateway (`docs/protocol/orders.md`
@@ -58,6 +58,13 @@ impl HouseDeck {
     #[must_use]
     pub fn led(&self) -> crate::deckled::Led {
         super::shelf::led(self.copies, self.cards, self.commanders.len())
+    }
+
+    /// Whether a game may take it as it stands, by the rule of
+    /// [`super::DeckSummary::ready`].
+    #[must_use]
+    pub fn ready(&self) -> bool {
+        self.blocked.is_empty() && self.unplayable == 0
     }
 
     /// What pictures it: the first commander, else the signature.

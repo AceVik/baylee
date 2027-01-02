@@ -12,9 +12,26 @@ use crate::{
 /// allows, so the gateway refuses exactly what the engine would.
 pub(crate) const MAX_SEATS: usize = 8;
 
-/// Builds a `LoadedDeck` from a stored deck.
-/// Uses the same parser as validation, so counts are already bounded.
+/// Builds a `LoadedDeck` from a stored deck, to be played. A deck with a card
+/// this build cannot play is refused here with every such card named, and this
+/// is the one way a deck gets to a table: whoever chose it, whenever it was
+/// stored, and whatever client saved it.
 pub(crate) fn loaded_deck(
+    deck: &Deck,
+) -> Result<baylee_cards::decks::LoadedDeck, (StatusCode, Json<ErrorBody>)> {
+    let loaded = read_deck(deck)?;
+    let missing = loaded.unplayable();
+    if missing.is_empty() {
+        Ok(loaded)
+    } else {
+        Err(crate::unplayable::refusal(&deck.name, &missing))
+    }
+}
+
+/// [`loaded_deck`] for a deck that is only looked at: one with cards this
+/// build cannot play reads like any other.
+/// Uses the same parser as validation, so counts are already bounded.
+pub(crate) fn read_deck(
     deck: &Deck,
 ) -> Result<baylee_cards::decks::LoadedDeck, (StatusCode, Json<ErrorBody>)> {
     #[cfg(test)]
@@ -40,7 +57,7 @@ pub(crate) fn loaded_deck(
     let commanders = deck
         .commanders
         .iter()
-        .filter_map(|name| baylee_cards::decks::by_name(name))
+        .filter_map(|name| baylee_cards::decks::known_by_name(name))
         .map(|index| match main.iter().position(|c| c.index == index) {
             Some(at) => main.remove(at),
             None => baylee_cards::decks::DeckCard::plain(index),
@@ -256,6 +273,8 @@ pub(crate) async fn own_deck(
         .map_err(|e| db_down(&e))?
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such deck"))?;
     owned(&deck, account_id)?;
+    // Told while choosing, not at the start, when everybody waits.
+    loaded_deck(&deck)?;
     // A deck holding a blocked card is not chosen for a room here
     // (`blocks.rs`); the player is told which card and why.
     state

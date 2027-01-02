@@ -233,7 +233,7 @@ impl DeckBuilder {
             }
             // Text in a card's language can mention Flash without granting
             // it, or describe Flashback. Read the actual front face instead.
-            let Some(def) = baylee_cards::by_index(CardIndex::new(card.index))
+            let Some(def) = baylee_cards::known(CardIndex::new(card.index))
                 .filter(|def| def.oracle_id == card.oracle_id)
             else {
                 complete = false;

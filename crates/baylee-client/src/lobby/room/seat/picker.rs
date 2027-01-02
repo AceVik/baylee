@@ -136,7 +136,7 @@ pub(in crate::lobby::room) fn draw(
         if unmanned {
             aidecks::refusal(game, deck, lang).is_none()
         } else {
-            deck.blocked.is_empty()
+            deck.ready()
                 && (!aidecks::names_formats(game)
                     || client_core::lobby::tablerules::admits(game, &deck.format))
         }
@@ -432,9 +432,9 @@ fn tile(
     let refused = if unmanned {
         aidecks::refusal(game, deck, lang)
     } else {
-        // A deck holding a card blocked on this gateway is shown and not
-        // offered: the gateway would refuse it, and says why here.
-        deck.blocked.first().map(|card| card.sentence(lang))
+        // A deck the gateway would refuse is shown and not offered, and says
+        // why here.
+        client_core::lobby::shelf::not_ready(lang, deck)
     };
     // A deck chosen before the table changed its format can still be put
     // back.
@@ -510,7 +510,7 @@ fn fit(
             color: tokens::GOLD,
         });
     }
-    (!deck.legality.illegal() && deck.blocked.is_empty()).then(|| StatusBadge {
+    (!deck.legality.illegal() && deck.ready()).then(|| StatusBadge {
         icon: None,
         text: Phrase::RoomFits.text(lang).to_owned(),
         color: tokens::ACCENT,

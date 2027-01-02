@@ -1,12 +1,13 @@
-//! The playable pool: what a deck builder is allowed to offer.
+//! The cards a deck may be built from, as a deck builder needs to see them.
 //!
-//! The catalog holds every printing of every card ever made; the engine
-//! implements a few hundred of them. A builder that searched the catalog
-//! would offer a player a hundred thousand cards of which almost none can be
-//! put in a deck, and the ones that cannot are indistinguishable until the
-//! save is refused. So the pool is the **compiled registry**, and `Coverage`
-//! travels with every row — a card that is only partly implemented says so,
-//! with the reason its author wrote.
+//! Two sets, and `Coverage` travels with every row to tell them apart.
+//! [`rows`] is the **compiled registry**: what this build has a definition
+//! for, `Coverage` saying how much of each card it plays. [`every_row`] adds
+//! the cards it has none for ([`crate::unbuilt`]): a player finds them, sees
+//! them and may keep them in a deck, and the row says that no game takes them
+//! (`unimplemented`) and, where that is settled, that none ever will
+//! ([`PoolCard::never`]). A caller that offers cards to play with reads the
+//! first and asks [`PoolCard::plays`].
 //!
 //! It lives here rather than in the gateway because it is a fact about the
 //! *registry*, and two things need it: `GET /pool` serves it to a client with
@@ -16,8 +17,8 @@
 //!
 //! Nothing here needs a database. Names, costs, types, colors and stats all
 //! come from `CardDef`, so a gateway without `DATABASE_URL` still has a
-//! working deck builder and so does a client with no gateway at all — what
-//! neither can do without a catalog is show rules text or translate a name.
+//! working deck builder and so does a client with no gateway at all. What
+//! neither can do without a catalog is translate a name.
 
 use baylee_cards_dsl::{CardDef, Coverage};
 use baylee_core::types::{SupertypeSet, TypeSet};
@@ -117,6 +118,15 @@ pub struct PoolCard {
     /// @internal
     /// Why a `partial` card is only partly there, in its author's words.
     pub note: Option<&'static str>,
+    /// @description Why an `unimplemented` card will stay one: `dexterity`
+    /// (played with the hands), `subgame`, `unset` (printed for fun, outside
+    /// the rules) or `digital` (only ever released for online play). Left out
+    /// for a card that may still come.
+    /// @openapi enum: [dexterity, subgame, unset, digital]
+    /// @internal
+    /// [`crate::unbuilt::Never`], as the wire says it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub never: Option<&'static str>,
     /// @description Whether the card may lead a commander deck.
     /// @internal
     /// Whether the card may lead a commander deck.
@@ -240,6 +250,14 @@ pub struct PoolCard {
     pub produces: String,
 }
 
+impl PoolCard {
+    /// Whether a game may hold the card ([`crate::plays`]).
+    #[must_use]
+    pub fn plays(&self) -> bool {
+        matches!(self.coverage, "implemented" | "generated")
+    }
+}
+
 /// `serde`'s `skip_serializing_if` wants a predicate, and `bool` has none.
 ///
 /// By reference because that is the signature serde calls it with, not
@@ -260,11 +278,52 @@ pub fn rows() -> &'static [PoolCard] {
     ROWS.get_or_init(|| crate::all().map(row).collect())
 }
 
+/// Every real card as a builder row, built once: [`rows`], then the cards this
+/// build cannot play, each group in index order.
+#[must_use]
+pub fn every_row() -> &'static [PoolCard] {
+    static ROWS: OnceLock<Vec<PoolCard>> = OnceLock::new();
+    ROWS.get_or_init(|| {
+        rows()
+            .iter()
+            .cloned()
+            .chain(crate::unbuilt::all().iter().map(unbuilt_row))
+            .collect()
+    })
+}
+
+/// The row of one card, playable or not, without walking the list.
+#[must_use]
+pub fn row_of(index: baylee_core::ids::CardIndex) -> Option<&'static PoolCard> {
+    let (built, unbuilt) = every_row().split_at(rows().len());
+    [built, unbuilt].into_iter().find_map(|group| {
+        let at = group
+            .binary_search_by_key(&index.get(), |row| row.index)
+            .ok()?;
+        group.get(at)
+    })
+}
+
+/// The row of a card without a definition: what its definition would say, with
+/// the words the definition has no room for.
+fn unbuilt_row(card: &'static crate::unbuilt::Unbuilt) -> PoolCard {
+    let front = &card.faces[0];
+    PoolCard {
+        type_line: front.type_line.to_owned(),
+        stats: (!front.stats.is_empty()).then(|| front.stats.to_owned()),
+        oracle_text: card.text(),
+        never: card.never.map(crate::unbuilt::Never::word),
+        produces: card.produces(),
+        ..row(&card.def)
+    }
+}
+
 fn partners(index: baylee_core::ids::CardIndex) -> Vec<u32> {
     static PAIRS: OnceLock<std::collections::BTreeMap<u32, Vec<u32>>> = OnceLock::new();
     PAIRS
         .get_or_init(|| {
             let leaders: Vec<_> = crate::all()
+                .chain(crate::unbuilt::all().iter().map(|card| &card.def))
                 .filter_map(|d| crate::decks::leader_of(d.index))
                 .filter(crate::decks::Leader::eligible)
                 .collect();
@@ -323,6 +382,7 @@ pub fn row_without_partners(def: &'static CardDef) -> PoolCard {
         oracle_text: String::new(),
         coverage,
         note,
+        never: None,
         commander: !matches!(def.commander, baylee_cards_dsl::CommanderRule::NotEligible),
         partners: Vec::new(),
         basic_land: face.is_some_and(|f| {

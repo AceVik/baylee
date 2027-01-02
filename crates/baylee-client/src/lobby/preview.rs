@@ -42,6 +42,9 @@ pub struct HoverCard {
     /// The pool card's registry index, for its text face (#259). The face is
     /// built when the row is hovered, not for every row the list spawns.
     pub index: Option<u32>,
+    /// Why no game takes the card, where none does: every picture drawn from
+    /// this wears the red sign for it.
+    pub waiting: Option<baylee_client_core::deckbuilder::Waiting>,
 }
 
 /// The card the pointer is over, and where the pointer was.
@@ -447,14 +450,16 @@ use baylee_client_core::card_face::CardFace;
 /// What drawing a pool card as its text face reads (#259).
 ///
 #[derive(bevy::ecs::system::SystemParam)]
-pub(super) struct Reading<'w> {
+pub(super) struct Reading<'w, 's> {
     settings: Option<Res<'w, crate::settings::ClientSettings>>,
     state: Option<Res<'w, LobbyState>>,
     fonts: Option<Res<'w, UiFonts>>,
     font_assets: Option<Res<'w, Assets<Font>>>,
+    /// What says already that the cards in decks are written first.
+    soon: Query<'w, 's, (), With<crate::shellkit::waiting::Soon>>,
 }
 
-impl Reading<'_> {
+impl Reading<'_, '_> {
     /// The text face `card` previews as, and the fonts to set it in: where
     /// there is no picture to show, and where the player reads text rather
     /// than art (the setting the table reads too). Built here, on the hover,
@@ -694,6 +699,25 @@ pub(super) fn preview(
         });
         face(&back, crate::flip::Side::Back);
     }
+    if let (Some(why), Some(fonts)) = (card.waiting, reading.fonts.as_deref()) {
+        let lang = reading
+            .state
+            .as_deref()
+            .map_or(Lang::En, |state| state.lobby.lang());
+        let soon = reading.soon.is_empty();
+        let sign = crate::shellkit::waiting::on_preview(
+            &mut commands,
+            fonts,
+            lang,
+            why,
+            text.is_none(),
+            soon,
+        );
+        commands
+            .entity(sign)
+            .insert((crate::flip::Side::Front, Visibility::Inherited));
+        commands.entity(frame).add_child(sign);
+    }
 }
 
 /// Smoothly animates the card preview's entrance and exit (`appear: 0.0 <-> 1.0`).
@@ -831,12 +855,17 @@ pub(super) fn despawn_preview(mut commands: Commands, previews: Query<Entity, Wi
     }
 }
 
-/// The compiled pool's row for `index`, as the builder's pool has it.
+/// This build's own row for `index`, as the builder's pool has it.
 fn compiled_row(index: u32) -> Option<baylee_client_core::deckbuilder::PoolCard> {
-    baylee_cards::pool::rows()
-        .iter()
-        .find(|row| row.index == index)
+    baylee_cards::pool::row_of(baylee_core::ids::CardIndex::new(index))
         .map(client_core::deckbuilder::PoolCard::from_registry)
+}
+
+/// Whether one of `cards` can still be written, so that a page may say that the
+/// cards in decks come first.
+pub(super) fn any_comes(cards: &[u32]) -> bool {
+    let waiting = |card: &u32| compiled_row(*card)?.waiting()?.soon();
+    cards.iter().any(|card| waiting(card).is_some())
 }
 
 /// What a card linked by its registry index previews (a chat link): the
@@ -848,6 +877,7 @@ pub(crate) fn hover_of_index(index: u32) -> HoverCard {
             back_url: None,
             finish: FinishTreatment::Plain,
             index: Some(index),
+            waiting: None,
         },
         |row| hover_of_card(&row),
     )
@@ -883,6 +913,7 @@ pub(crate) fn hover_of_card(card: &baylee_client_core::deckbuilder::PoolCard) ->
             .flatten(),
         finish: FinishTreatment::Plain,
         index: Some(card.index),
+        waiting: card.waiting(),
     }
 }
 
@@ -928,6 +959,7 @@ pub(crate) fn hover_of_entry(
             .flatten(),
         finish: crate::buildui::treatment(finish),
         index: Some(card.index),
+        waiting: card.waiting(),
     }
 }
 
@@ -1313,6 +1345,43 @@ mod tests {
             panic!("pixel placement")
         };
         assert!(left + width <= 640.0);
+    }
+
+    /// The page under the preview says it, or the preview does.
+    #[test]
+    fn a_screen_says_once_that_a_card_comes() {
+        use baylee_client_core::deckbuilder::{Never, Waiting};
+        let said = |why: Waiting, page: bool| {
+            let mut app = App::new();
+            app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+                .init_asset::<Image>()
+                .init_asset::<CardUiMaterial>()
+                .init_resource::<UiCardMaterials>()
+                .insert_resource(UiFonts::default())
+                .insert_resource(Hovered {
+                    card: Some(HoverCard {
+                        waiting: Some(why),
+                        ..hover_of_card(&row(false, false))
+                    }),
+                    at: Vec2::new(100.0, 300.0),
+                    ..default()
+                })
+                .add_systems(Update, preview);
+            if page {
+                app.world_mut().spawn(crate::shellkit::waiting::Soon);
+            }
+            app.update();
+            let soon = baylee_client_core::i18n::Phrase::CardSoon.text(Lang::En);
+            let mut texts = app.world_mut().query::<&Text>();
+            texts
+                .iter(app.world())
+                .filter(|text| text.0 == soon)
+                .count()
+        };
+        assert_eq!(said(Waiting::Yet, false), 1);
+        assert_eq!(said(Waiting::InPart, false), 1);
+        assert_eq!(said(Waiting::Yet, true), 0, "the page says it");
+        assert_eq!(said(Waiting::Never(Never::Dexterity), false), 0);
     }
 
     /// A pool row the registry compiles a face for: a one-mana green

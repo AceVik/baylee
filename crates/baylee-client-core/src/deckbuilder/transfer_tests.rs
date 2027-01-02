@@ -115,10 +115,7 @@ fn the_moxfield_sample_imports_and_reports_what_the_pool_lacks() {
         report.contains("Imported from Moxfield. Rows: 4 · Cards: 4"),
         "{report}"
     );
-    assert!(
-        report.contains("Left out, not in this gateway's card pool: 125"),
-        "{report}"
-    );
+    assert!(report.contains("Not found and left out: 125"), "{report}");
     assert!(report.contains("  Aether Channeler"));
     assert!(report.contains("  and 117 more"));
     assert!(report.contains("The file names no deck, so it is called “Imported deck”."));

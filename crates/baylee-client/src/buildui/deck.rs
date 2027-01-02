@@ -766,7 +766,11 @@ pub(super) fn rail(commands: &mut Commands, holder: Entity, env: &Env) {
         None,
         (Press::Build(BuildPress::OpenStatsSheet), stop("lit")),
     );
-    commands.entity(holder).add_children(&[tabs, added, stats]);
+    commands.entity(holder).add_children(&[tabs, added]);
+    if let Some(waiting) = super::legality::waiting_button(commands, env) {
+        commands.entity(holder).add_child(waiting);
+    }
+    commands.entity(holder).add_child(stats);
 }
 
 /// The rail's newest additions: as many whole rows as it has room for, which

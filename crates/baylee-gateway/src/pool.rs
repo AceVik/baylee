@@ -1,7 +1,7 @@
-//! `GET /pool` and `GET /printings`: the playable pool, served.
+//! `GET /pool` and `GET /printings`: every card, served.
 //!
-//! What the pool *is* — the compiled registry as builder rows, with
-//! `Coverage` on every one of them — is `baylee_cards::pool`, because it is a
+//! What the pool *is*, every real card as a builder row with `Coverage` on
+//! each of them, is `baylee_cards::pool::every_row`, because it is a
 //! fact about the registry rather than about this server. It moved there when
 //! offline play needed the same answer with no gateway in the picture: two
 //! copies of that mapping would be two answers to "what may I put in a deck",
@@ -24,7 +24,7 @@ use axum::extract::{Query, State};
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Json, Response};
-use baylee_cards::pool::{PoolCard, rows as registry_rows};
+use baylee_cards::pool::{PoolCard, every_row};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -32,10 +32,7 @@ use std::collections::HashMap;
 /// @openapi
 #[derive(Clone, Debug, Serialize)]
 pub struct PoolBody {
-    /// @description How many cards the pool holds, which is how many rows
-    /// follow.
-    /// @internal
-    /// How many cards the registry holds, which is how many rows follow.
+    /// @description How many rows follow.
     pub total: usize,
     /// @description The compiled pool's hash (16 hex digits), so a client can
     /// keep the rows and ask again only when the pool changed.
@@ -54,7 +51,16 @@ pub struct PoolBody {
     /// Whether rules text is available at all. A client that knows the answer
     /// is "no" can say so once, rather than drawing every card as textless.
     pub has_text: bool,
-    /// @description Every card a deck may be built from, one row per card.
+    /// @description Whether this gateway keeps a deck that holds cards it
+    /// cannot play (`coverage` of `partial` or `unimplemented`). Such a deck
+    /// is stored, listed and shared like any other, and no table takes it.
+    /// Absent from a gateway that refuses to store one.
+    /// @internal
+    /// What a client asks before it saves here: an older gateway answers such
+    /// a deck with `400`, and the player is told before pressing save.
+    pub keeps_unplayable: bool,
+    /// @description Every real card, one row per card: the ones this gateway
+    /// plays, then the ones it does not (`coverage`).
     /// @internal
     /// The cards.
     pub cards: Vec<PoolCard>,
@@ -71,7 +77,7 @@ pub struct PoolQuery {
     lang: Option<String>,
 }
 
-/// `GET /pool` — every card a deck may be built from.
+/// `GET /pool`: every card a deck may hold.
 ///
 /// For a signed-in session only (#270), as `/catalog/text` and `/art` are.
 /// The rows carry the catalog's rules text and names, which are Scryfall's
@@ -83,15 +89,15 @@ pub struct PoolQuery {
 /// own registry and asks nobody.
 ///
 /// The answer is built once per language and catalog version and sent as
-/// the bytes it was serialized to ([`crate::texts`]): it is a few hundred
-/// rows that are the same for every reader until an ingest changes them.
+/// the bytes it was serialized to ([`crate::texts`]): its rows are the same
+/// for every reader until an ingest changes them.
 ///
 /// @route GET /pool
 /// @scope public
-/// @summary Every card a deck may be built from
-/// @description The whole compiled card pool, sent at once: each card's
-/// registry index (what a deck line resolves to), its printed
-/// characteristics, whether this build plays it (`coverage`), and the
+/// @summary Every card a deck may hold
+/// @description Every real card, sent at once: each card's registry index
+/// (what a deck line resolves to), its printed characteristics, whether this
+/// build plays it (`coverage`; the cards it does not play come last), and the
 /// catalog's names and rules text in `lang` when this gateway has a
 /// catalog, English field by field otherwise. A catalog that is down costs
 /// the text, never the answer. For a signed-in session, a guest's included.
@@ -120,11 +126,12 @@ pub async fn pool(
         }
     }
     Ok(Json(PoolBody {
-        total: registry_rows().len(),
+        total: every_row().len(),
         pool_hash: format!("{:016x}", baylee_cards::pool_hash()),
         lang,
         has_text: false,
-        cards: registry_rows().to_vec(),
+        keeps_unplayable: true,
+        cards: every_row().to_vec(),
     })
     .into_response())
 }
@@ -137,7 +144,7 @@ pub(crate) fn body(
     names: &[baylee_catalog::LocalName],
     flavors: &[baylee_catalog::FlavorName],
 ) -> PoolBody {
-    let mut cards = registry_rows().to_vec();
+    let mut cards = every_row().to_vec();
     enrich(&mut cards, by_card);
     name_cards(&mut cards, names, lang);
     flavor_cards(&mut cards, flavors);
@@ -146,6 +153,7 @@ pub(crate) fn body(
         pool_hash: format!("{:016x}", baylee_cards::pool_hash()),
         lang: lang.to_owned(),
         has_text: true,
+        keeps_unplayable: true,
         cards,
     }
 }
@@ -155,8 +163,8 @@ pub(crate) fn body(
 /// Matched on the card, not on the printing codegen referenced: the text is
 /// the card's (`Catalog::text_by_card`), and 24 reference printings are not
 /// in the catalog at all while their cards are. A card the catalog has never
-/// heard of keeps its registry row rather than disappearing: the pool is what
-/// the *engine* can play, and the catalog does not get a vote on that.
+/// heard of keeps its registry row rather than disappearing: which cards there
+/// are is the ledger's word, and the catalog does not get a vote on that.
 fn enrich(cards: &mut [PoolCard], by_card: &HashMap<String, baylee_catalog::CardTextEntry>) {
     for card in cards {
         let Some(entry) = by_card.get(card.oracle_id) else {
@@ -313,14 +321,14 @@ pub struct PrintingsBody {
 /// @insert `SessionRefusals`
 /// @query-params `$PrintingsQuery`
 /// @return 400: String text/plain "No `card`, or one that is not a number (axum's rejection)"
-/// @return 404: `$ErrorBody` "No such card in this build's pool"
+/// @return 404: `$ErrorBody` "No such card"
 pub async fn printings(
     State(state): State<Shared>,
     headers: HeaderMap,
     Query(params): Query<PrintingsQuery>,
 ) -> Result<Json<PrintingsBody>, (StatusCode, Json<ErrorBody>)> {
     crate::authed(&state, &headers).await?;
-    let card = registry_rows()
+    let card = every_row()
         .iter()
         .find(|c| c.index == params.card)
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such card"))?;
@@ -382,7 +390,7 @@ mod tests {
     use super::*;
 
     fn find(name: &str) -> PoolCard {
-        registry_rows()
+        every_row()
             .iter()
             .find(|c| c.english_name == name)
             .unwrap_or_else(|| panic!("the pool has {name}"))
@@ -393,7 +401,10 @@ mod tests {
     /// deck can be built with, however finished it is.
     #[test]
     fn the_pool_is_every_card_the_engine_knows() {
-        assert_eq!(registry_rows().len(), baylee_cards::count());
+        assert_eq!(
+            every_row().len(),
+            baylee_cards::count() + baylee_cards::unbuilt::all().len()
+        );
         assert!(baylee_cards::count() > 100, "the pool should not be empty");
     }
 
@@ -401,7 +412,7 @@ mod tests {
     /// a missing type line is a row that renders as an empty box.
     #[test]
     fn every_row_can_be_drawn() {
-        for card in registry_rows() {
+        for card in every_row() {
             assert!(
                 !card.english_name.is_empty(),
                 "card {} has no name",
@@ -466,7 +477,7 @@ mod tests {
     /// never be offered a card that cannot be played.
     #[test]
     fn coverage_says_whether_a_card_can_be_played() {
-        for card in registry_rows() {
+        for card in every_row() {
             assert!(
                 matches!(
                     card.coverage,
@@ -550,7 +561,7 @@ mod tests {
     /// to carry the identity that question is keyed on.
     #[test]
     fn every_row_names_the_card_behind_its_printing() {
-        for card in registry_rows() {
+        for card in every_row() {
             assert!(
                 !card.oracle_id.is_empty(),
                 "{} has no oracle id, so no printing of it can be found",
@@ -666,7 +677,7 @@ mod tests {
     fn a_row_says_what_mana_its_card_makes_and_a_spell_says_nothing() {
         let json = serde_json::to_string(&find("Forest")).expect("serializes");
         assert!(json.contains(r#""produces":"G""#), "{json}");
-        let spell = registry_rows()
+        let spell = every_row()
             .iter()
             .find(|c| c.kinds == ["Instant"])
             .expect("an instant");

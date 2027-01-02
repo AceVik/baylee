@@ -79,7 +79,7 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
             }
             let results = !matches!(
                 scene.state.as_str(),
-                "loading" | "error" | "empty" | "message" | "legacy"
+                "loading" | "error" | "empty" | "message" | "legacy" | "waiting"
             );
             let deck = if results && kind == Kind::Deck {
                 host.machine()
@@ -99,7 +99,7 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
                 None
             };
             let mut ui = world.resource_mut::<ChatUi>();
-            if matches!(scene.state.as_str(), "message" | "legacy") {
+            if matches!(scene.state.as_str(), "message" | "legacy" | "waiting") {
                 ui.follow = true;
                 ui.typing = false;
                 return;

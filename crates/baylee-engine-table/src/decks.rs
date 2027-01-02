@@ -129,7 +129,9 @@ fn read(sent: &SentDeck) -> Result<LoadedDeck, Refusal> {
     let mut known = |name: &str| {
         let row = at;
         at += 1;
-        decks::by_name(name).ok_or(Refusal::DeckCard(row))
+        decks::by_name(name)
+            .filter(|card| baylee_cards::plays(*card))
+            .ok_or(Refusal::DeckCard(row))
     };
     for row in sent.cards.iter().chain(&sent.sideboard) {
         known(&deckrow::parse(row).map_err(|_| Refusal::DeckSize)?.name)?;

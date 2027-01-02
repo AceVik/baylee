@@ -178,7 +178,7 @@ fn review_counts(app: &App) -> Vec<u32> {
 }
 
 /// Hands the open import dialog a text, as the clipboard would.
-fn paste(app: &mut App, text: &str) {
+pub(super) fn paste(app: &mut App, text: &str) {
     app.world_mut()
         .resource_mut::<LobbyState>()
         .lobby

@@ -580,8 +580,15 @@ fn none<'a>(mut group: Group<'a>, facts: &'a Facts, pen: &Pen) -> Group<'a> {
     lines(group, pen, ways)
 }
 
-/// The sign of what is wrong with a deck.
-const WARNING: char = '\u{f071}';
+/// The sign of what is wrong with a deck: cards that are still to come have
+/// the hourglass they have everywhere.
+fn warning(shown: &Shown, notice: usize) -> char {
+    if shown.waits > 0 && notice == 0 {
+        crate::hud::glyph::HOURGLASS
+    } else {
+        '\u{f071}'
+    }
+}
 
 /// The plain back of a deck nobody can picture.
 fn back(c: &mut Commands, pen: &Pen, hold: Entity) {
@@ -602,13 +609,17 @@ fn back(c: &mut Commands, pen: &Pen, hold: Entity) {
 /// what can be done with it.
 fn large<'a>(facts: &'a Facts, shown: &'a Shown, pen: &Pen, ways: bool) -> Group<'a> {
     let deck = &shown.deck;
+    let warned = |group: Group<'a>| {
+        let notices = shown.notices.iter().enumerate();
+        let group = notices.fold(group, |group, (at, notice)| {
+            let sign = Some(warning(shown, at));
+            words::line(group, pen, sign, (Hand::Sans, 15.0, RED), notice.as_str())
+        });
+        if shown.soon { soon(group, pen) } else { group }
+    };
     let says = |group: Group<'a>, ways: bool| {
         let quiet = (Hand::Sans, 15.0, FADED);
         let mut group = group;
-        for notice in &shown.notices {
-            let sign = Some(WARNING);
-            group = words::line(group, pen, sign, (Hand::Sans, 15.0, RED), notice.as_str());
-        }
         if let Some(led_by) = &shown.led_by {
             let look = (Hand::Slant, 17.0, INK);
             group = words::line(group, pen, None, look, led_by.as_str());
@@ -634,7 +645,8 @@ fn large<'a>(facts: &'a Facts, shown: &'a Shown, pen: &Pen, ways: bool) -> Group
         }
         group
     };
-    // On a low page what can be done with the deck comes first.
+    // On a low page what can be done with the deck comes first, under what
+    // keeps it from being played.
     let low = pen.tall * pen.s / pen.point < 380.0;
     // The picture takes the room the words leave it.
     let name = match (deck.rating, deck.played) {
@@ -643,7 +655,7 @@ fn large<'a>(facts: &'a Facts, shown: &'a Shown, pen: &Pen, ways: bool) -> Group
         (None, None) => 86.0,
     };
     let filing = if ways { 0.0 } else { 190.0 };
-    let rest: f32 = says(Group::bare(Side::Right), ways)
+    let rest: f32 = says(warned(Group::bare(Side::Right)), ways)
         .rows
         .iter()
         .map(|row| row.h)
@@ -668,14 +680,25 @@ fn large<'a>(facts: &'a Facts, shown: &'a Shown, pen: &Pen, ways: bool) -> Group
     };
     let group = Group::bare(Side::Right);
     if low {
+        let group = warned(named(group));
         let group = if ways && !facts.aside {
-            what_to_do(named(group), facts, shown, pen)
+            what_to_do(group, facts, shown, pen)
         } else {
-            named(group)
+            group
         };
         return seen(says(group, false));
     }
-    says(named(seen(group)), ways)
+    says(warned(named(seen(group))), ways)
+}
+
+/// That the cards in decks are written first, so those it waits for are.
+fn soon<'a>(group: Group<'a>, pen: &Pen) -> Group<'a> {
+    let text = Phrase::CardsSoon.text(pen.lang);
+    let high = tall(pen, 15.0) * pen.lines(text, 15.0, pen.wide) + 6.0;
+    group.row(high, move |c, pen, row, w| {
+        pen.long(c, row, (Hand::Sans, 15.0, FADED), text, (0.0, 2.0, w));
+        c.entity(row).insert(crate::shellkit::waiting::Soon);
+    })
 }
 
 /// How far the deck has come. What that takes stands at the page's foot
@@ -737,15 +760,20 @@ fn what_to_do<'a>(group: Group<'a>, facts: &Facts, shown: &Shown, pen: &Pen) -> 
     }
     let next = facts.next.and_then(|at| facts.decks.get(at));
     let next = next.is_some_and(|next| next.index == Some(index));
-    let edit = main(Phrase::ShellEdit, press(DecksPress::Edit(index)));
+    let mut first = vec![main(Phrase::ShellEdit, press(DecksPress::Edit(index)))];
+    if shown.waits > 0 {
+        let repair = press(DecksPress::Repair(index));
+        first.push(main(Phrase::DeckRepair, repair));
+    }
     let mut group = if next {
         let chosen = Phrase::BookPlaysNext.text(lang);
-        let group = words::line(group, pen, None, (Hand::Slant, 16.0, INK), chosen);
-        lines(group, pen, vec![edit])
+        words::line(group, pen, None, (Hand::Slant, 16.0, INK), chosen)
     } else {
         let play = Press::Play(PlayPress::PickDeck(index));
-        lines(group, pen, vec![main(Phrase::BookPlayNext, play), edit])
+        first.insert(0, main(Phrase::BookPlayNext, play));
+        group
     };
+    group = lines(group, pen, first);
     let star = if shown.starred {
         Phrase::DecksUnfavourite
     } else {

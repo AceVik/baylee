@@ -259,6 +259,7 @@ fn a_draft_match_ends_with_the_way_back_and_no_rematch() {
             state.lobby.apply(LobbyEvent::Pool {
                 cards: Vec::new(),
                 has_text: true,
+                keeps_waiting: true,
             });
             assert!(state.lobby.host(GameMode::Ai).is_some());
             state.lobby.apply(LobbyEvent::Seated(SeatHandover {

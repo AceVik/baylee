@@ -4,18 +4,14 @@
 #[allow(clippy::wildcard_imports)] // the deck library's own vocabulary
 use super::*;
 
-/// Looks up a card in the compiled pool by its English or localized name.
+/// Looks up a card by its English name, playable or not.
 fn lookup_pool_card(name: &str) -> Option<&'static baylee_cards::pool::PoolCard> {
     let trimmed = name.trim();
-    if let Some(idx) = baylee_cards::decks::by_name(trimmed) {
-        let raw = idx.get();
-        let rows = baylee_cards::pool::rows();
-        if let Ok(pos) = rows.binary_search_by_key(&raw, |c| c.index) {
-            return rows.get(pos);
-        }
+    if let Some(index) = baylee_cards::decks::known_by_name(trimmed) {
+        return baylee_cards::pool::row_of(index);
     }
     let front = trimmed.split(" // ").next().unwrap_or(trimmed).trim();
-    baylee_cards::pool::rows().iter().find(|c| {
+    baylee_cards::pool::every_row().iter().find(|c| {
         c.english_name.eq_ignore_ascii_case(trimmed)
             || c.name.eq_ignore_ascii_case(trimmed)
             || c.english_name.eq_ignore_ascii_case(front)
@@ -116,6 +112,7 @@ fn hover_for_pool_card(
         back_url,
         finish: baylee_client_core::images::FinishTreatment::from(view_finish),
         index: Some(card.index),
+        waiting: baylee_client_core::PoolCard::from_registry(card).waiting(),
     }
 }
 
@@ -308,6 +305,15 @@ fn spawn_preview_card_entry(
                 ))
                 .id();
             commands.entity(item).add_child(name_node);
+            if let Some(why) = hover.as_ref().and_then(|h| h.waiting) {
+                let size = kit.m.small * 0.85;
+                let sign = if compact {
+                    crate::shellkit::waiting::sign(commands, kit, why, size)
+                } else {
+                    crate::shellkit::waiting::tag(commands, kit, why, size)
+                };
+                commands.entity(item).add_child(sign);
+            }
             if let Some(pc) = pool_card {
                 if !compact && !pc.type_line.is_empty() {
                     let t_lbl = commands

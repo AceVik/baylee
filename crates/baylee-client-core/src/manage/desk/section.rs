@@ -142,17 +142,20 @@ pub enum Section {
     Transfers,
     /// What needs attention at Central.
     CentralToday,
+    /// The cards the stored decks wait for.
+    WantedCards,
 }
 
 impl Section {
     /// Every section, in the order of the list.
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 35] = [
         Self::Overview,
         Self::Tables,
         Self::Games,
         Self::Players,
         Self::Cards,
         Self::CardUse,
+        Self::WantedCards,
         Self::Statistics,
         Self::Balance,
         Self::Hours,
@@ -193,6 +196,7 @@ impl Section {
             | Self::Players
             | Self::Cards
             | Self::CardUse
+            | Self::WantedCards
             | Self::Statistics
             | Self::Balance
             | Self::Hours
@@ -246,7 +250,9 @@ impl Section {
             | Self::Reports
             | Self::Transfers
             | Self::Registrations => Group::People,
-            Self::Cards | Self::CardUse | Self::Ai | Self::AiPlayers => Group::Cards,
+            Self::Cards | Self::CardUse | Self::WantedCards | Self::Ai | Self::AiPlayers => {
+                Group::Cards
+            }
             Self::Server
             | Self::Services
             | Self::Database
@@ -298,6 +304,7 @@ impl Section {
             Self::Players => Phrase::ManageTabPlayers,
             Self::Cards => Phrase::ManageSectionCards,
             Self::CardUse => Phrase::ManageSectionCardUse,
+            Self::WantedCards => Phrase::ManageSectionWanted,
             Self::Statistics => Phrase::ManageSectionStatistics,
             Self::Balance => Phrase::ManageSectionBalance,
             Self::Hours => Phrase::ManageSectionHours,
@@ -339,6 +346,7 @@ impl Section {
             Self::Players => "players",
             Self::Cards => "cards",
             Self::CardUse => "card-use",
+            Self::WantedCards => "wanted-cards",
             Self::Statistics => "statistics",
             Self::Balance => "balance",
             Self::Hours => "hours",

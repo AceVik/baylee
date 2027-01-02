@@ -242,6 +242,7 @@ from sync and normal history pruning and remain until removed locally.
 | What went wrong, added up by its kind, day and build: a failed request's route and status, or a warning's fixed words; nothing of who asked or what was sent | Postgres `fault_day` | 90 days | an older day goes with the next one |
 | Announcements to everybody on this gateway, and which administrator made each | Postgres `announcement` | indefinitely | nothing |
 | Deck and its history | Postgres `deck`, `deck_version` | indefinitely | `DELETE /decks/{id}`, or the account's deletion |
+| Which cards an account's decks at Baylee Central wait for, all decks together, as the numbers of at most 200 cards no game takes yet: no deck, no title, no number of copies | Postgres `wanted_cards`, one row per account, with the day it was last said | until the next list replaces it, and 90 days at most | an empty list, the sweep, or the account's deletion |
 | A player's own ban list: its name, format and cards, and whose it is | Postgres `banlists` (`owner`), `banlist_entries` | indefinitely | `DELETE /banlists/{id}`, or the account's deletion |
 | Settings | Postgres `client_settings` | indefinitely | the account's deletion |
 | Which terms of use an account accepted, and when: a local (legacy) account's | Postgres `account` (`terms_version`, `terms_accepted_at`) | until the next acceptance replaces it | the account's deletion |
@@ -984,6 +985,25 @@ confirmation, then allows image reads for up to ten minutes. A confirmed
 selection can be recovered on a fresh sign-in by the same account at the
 same gateway, game and seat for up to 24 hours. The host reports game end
 to retire these records. Central's retention sweep removes expired rows.
+
+### Cards the decks at Baylee Central wait for
+
+`crates/baylee-db/src/wanted.rs`, `crates/baylee-gateway/src/routes/wanted.rs`.
+Cards that lie in decks are written first, and a deck at Central is encrypted,
+so the client of a signed-in Central account tells the gateway which cards of
+its decks no game takes yet (`PUT /cards/wanted`).
+
+- **Stored:** the account, the `CardIndex` of each such card, at most 200, and
+  the day they were last said. No deck, no title, no number of copies, and no
+  card that can be played.
+- **Sent:** once in a session and when the set changes. Never offline, as a
+  guest or for an account without decks at Central.
+- **Seen by others:** administrators see per card how many accounts wait for it
+  ([What an administrator sees](#what-an-administrator-sees-from-the-game-client)).
+  Nobody is named, and nothing reads the list of one account. On a small gateway
+  a count is close to a person.
+- **Kept:** until the next list replaces it; 90 days after the last one it is
+  deleted. An account that holds no such card any more has no row.
 
 ## Ban lists
 

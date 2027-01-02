@@ -131,6 +131,7 @@ pub(super) fn builder_modal(state: &LobbyState) -> bool {
     let deck = state.lobby.builder();
     deck.picker().is_some()
         || deck.transfer().is_some()
+        || deck.replacing().is_some()
         || deck.inspecting().is_some()
         || state.confirm_leave
         || state.build.stats_sheet

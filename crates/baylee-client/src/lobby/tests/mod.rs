@@ -61,6 +61,7 @@ mod table_settings;
 mod tables;
 mod transfer;
 mod visibility;
+mod waiting;
 mod way_back;
 
 #[allow(clippy::wildcard_imports)]
@@ -506,6 +507,7 @@ pub(in crate::lobby) fn stocked(app: &mut App) {
     state.lobby.apply(LobbyEvent::Pool {
         cards: pool_cards(),
         has_text: true,
+        keeps_waiting: true,
     });
 }
 

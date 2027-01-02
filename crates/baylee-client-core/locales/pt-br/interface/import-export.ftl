@@ -54,7 +54,7 @@ ExportSaveFailed = Não foi possível salvar o arquivo: { $error }
 ImportKeys = Ctrl/Cmd+V cola · Enter importa · Esc fecha
 ImportSearchKeys = Enter escolhe o primeiro card · Esc volta à lista
 ImportAdded = Adicionado a “{ $deck }”. Linhas: { $count } · Cards: { $copies }
-ImportLeftOut = Omitidos, fora do catálogo deste gateway: { $count }
+ImportLeftOut = Não encontrados e omitidos: { $count }
 ImportDone = Deck importado
 ImportAnother = Importar outro
 ImportRawText = Texto colado
@@ -62,8 +62,8 @@ ImportRawTextTip = Mostrar o texto exatamente como foi colado
 ImportDeckNameLabel = NOME DO DECK
 ImportShowAll = Todos { $count }
 ImportShowUnknown = Desconhecidos { $count }
-ImportShowStubs = Substitutos { $count }
-ImportShowStubsTip = Cards que Baylee ainda não joga como impressos
+ImportShowStubs = Ainda não jogáveis { $count }
+ImportShowStubsTip = Cards reais que nenhuma partida aceita ainda. Eles ficam no deck, marcados em vermelho, e você pode substituí-los quando quiser.
 ImportSearchHint = Adicionar card: nome, tipo, texto…
 ImportReplaceHint = Procure o card pretendido…
 ImportReplacing = Substituindo “{ $name }”: escolha o card pretendido.
@@ -116,11 +116,6 @@ ImportAddingTo = Adicionando a “{ $deck }”
 ImportPasteOver = Ler novamente a área de transferência; isso substitui esta lista.
 ImportClearTip = Esvaziar a janela e começar de novo.
 ExportKeys = ← → formato · Ctrl/Cmd+C copia · Ctrl/Cmd+S salva · Esc fecha
-ImportNoneStubsShaky =
-    { $count ->
-        [one] Nenhum substituto. { $count } card ainda não está totalmente implementado: { $names }.
-       *[other] Nenhum substituto. { $count } cards ainda não estão totalmente implementados: { $names }.
-    }
 ImportPublicFile = Solicitar este arquivo público diretamente de { $site }. Apenas o arquivo é baixado. Enviar seu texto à IA é uma escolha separada.
 ImportFetch = Carregar arquivo
 ImportUndoAssistant = Descartar leitura por IA

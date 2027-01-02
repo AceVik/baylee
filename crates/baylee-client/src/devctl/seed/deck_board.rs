@@ -6,9 +6,14 @@ use crate::{
 };
 use baylee_client_core::deckbuilder::{BuildField, Draft, PoolCard};
 
+mod waiting;
+
 pub(super) fn answer(lobby: Option<&mut LobbyState>, kind: &str) -> String {
     lobby
-        .and_then(|state| open(state, kind))
+        .and_then(|state| match kind.strip_prefix("waiting-") {
+            Some(scene) => waiting::open(state, scene),
+            None => open(state, kind),
+        })
         .unwrap_or_else(|| serde_json::json!({"error":"Choose an offline deck board scene"}))
         .to_string()
 }
@@ -114,6 +119,31 @@ mod tests {
                 let layout = space.layout(&columns);
                 assert_eq!(layout.places.len(), 100);
                 assert!(layout.height <= space.height, "{} high", layout.height);
+            }
+        }
+    }
+
+    #[test]
+    fn every_scene_of_a_deck_with_missing_cards_opens() {
+        let mut state = LobbyState::from_settings(crate::settings::ClientSettings::default());
+        assert!(waiting::open(&mut state, "deck").is_none(), "offline only");
+        state.lobby.play_offline();
+        for scene in [
+            "deck",
+            "search",
+            "grid",
+            "only",
+            "card",
+            "card-never",
+            "replace",
+            "board",
+            "import",
+            "import-waiting",
+            "report",
+        ] {
+            let answer = waiting::open(&mut state, scene).expect(scene);
+            if !scene.starts_with("import") {
+                assert!(answer["copies"].as_u64() >= Some(4), "{scene}: {answer}");
             }
         }
     }

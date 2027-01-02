@@ -123,6 +123,7 @@ fn page(
         (None, Section::Players) => people::players(cx, controls),
         (None, Section::Cards) => cards::cards(cx, controls),
         (None, Section::CardUse) => cards::card_use(cx, controls),
+        (None, Section::WantedCards) => cards::wanted(cx, controls),
         (None, Section::Statistics) => statistics::statistics(cx),
         (None, Section::Balance) => wins::balance(cx, controls),
         (None, Section::Hours) => statistics::hours(cx),

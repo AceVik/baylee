@@ -224,7 +224,7 @@ pub(super) fn seat_button(
             };
             let at = unique(lobby.decks().iter().map(|d| d.name.clone()), name)?;
             let deck = &lobby.decks()[at];
-            if !deck.blocked.is_empty() {
+            if !deck.ready() {
                 return None;
             }
             let mut proposal =

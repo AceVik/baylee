@@ -8,7 +8,7 @@ const NAMES: [&str; 4] = ["Mira#1000", "Jonas#1001", "Juni#1002", "Seeded#0001"]
 const BASE: usize = 40_000;
 
 pub(super) fn attachment(kind: &str, state: &str) -> Option<Down> {
-    if !matches!(state, "message" | "legacy") {
+    if !matches!(state, "message" | "legacy" | "waiting") {
         return None;
     }
     let mut body = match kind {
@@ -18,7 +18,14 @@ pub(super) fn attachment(kind: &str, state: &str) -> Option<Down> {
             json!({"text":"🏆","attachment":{"kind":"reaction","id":line_id(BASE+3),"mark":{"face":{"sign":"🏆","tone":0}}}})
         }
         "card" => {
-            let card = baylee_cards::all().find(|def| def.name() == "Counterspell")?;
+            // One that plays, or one no game takes yet.
+            let waiting = state == "waiting";
+            let name = if waiting {
+                "Tunnel Ignus"
+            } else {
+                "Counterspell"
+            };
+            let card = baylee_cards::known(baylee_cards::decks::known_by_name(name)?)?;
             json!({"text":format!("[{}]",card.name()),"attachment":{"kind":"card","card":card.index.get()}})
         }
         "player" => {

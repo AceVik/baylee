@@ -78,7 +78,7 @@ pub(super) fn decklist(attachment: &Attachment) -> Option<String> {
     let mut text = String::new();
     for (rows, prefix) in [(main, ""), (side, "SB: ")] {
         for &(id, mut n) in rows {
-            let name = baylee_cards::by_index(CardIndex::new(id))?.name();
+            let name = baylee_cards::known(CardIndex::new(id))?.name();
             if prefix.is_empty()
                 && let Some(i) = remaining.iter().position(|c| *c == id)
             {

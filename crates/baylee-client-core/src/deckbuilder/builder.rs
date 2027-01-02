@@ -16,10 +16,9 @@ impl DeckBuilder {
     /// An empty builder with no pool yet.
     #[must_use]
     pub fn new() -> Self {
-        // Nothing but `Default`, and deliberately so: this used to be where
-        // "playable only" was switched on, and `Lobby` — which derives
-        // `Default` and is the only thing that ever holds one — never came
-        // through here. See `show_unplayable`.
+        // Nothing but `Default`, and deliberately so: `Lobby` derives
+        // `Default`, is the only thing that ever holds a builder, and never
+        // comes through here.
         Self::default()
     }
 
@@ -152,10 +151,35 @@ impl DeckBuilder {
         self.rarity
     }
 
-    /// Whether cards the engine cannot play are hidden.
+    /// Which cards the list offers, by whether a game takes them.
     #[must_use]
-    pub const fn playable_only(&self) -> bool {
-        !self.show_unplayable
+    pub const fn offer(&self) -> Offer {
+        self.offer
+    }
+
+    /// Whether the deck's lists show only its cards no game takes. Never
+    /// while the deck has none: replacing the last one shows the deck again.
+    #[must_use]
+    pub fn only_waiting(&self) -> bool {
+        self.only_waiting && !self.waiting_slots().is_empty()
+    }
+
+    /// Shows the deck's cards no game takes alone, or the whole deck again.
+    pub fn show_only_waiting(&mut self, only: bool) {
+        self.only_waiting = only;
+    }
+
+    /// Whether the gateway a save goes to refuses a deck with cards no game
+    /// takes.
+    #[must_use]
+    pub const fn refuses_waiting(&self) -> bool {
+        self.refuses_waiting
+    }
+
+    /// Says what the gateway a save goes to does with such a deck
+    /// (`keeps_unplayable` of `GET /pool`).
+    pub fn set_refuses_waiting(&mut self, refuses: bool) {
+        self.refuses_waiting = refuses;
     }
 
     /// Whether cards already in the main deck (`Zone::Main` / commander) are
@@ -346,6 +370,8 @@ impl DeckBuilder {
             .collect();
         self.pool = cards;
         self.has_text = has_text;
+        // Its card and its offers are places in the pool that was.
+        self.replacing = None;
         // A deck may have been loaded before the pool arrived; its rows were
         // held by name and become real entries now.
         self.resolve_pending();
@@ -635,10 +661,12 @@ impl DeckBuilder {
         self.refilter();
     }
 
-    /// Shows or hides the cards the engine cannot play.
-    pub fn toggle_playable_only(&mut self) {
-        self.show_unplayable = !self.show_unplayable;
-        self.refilter();
+    /// Chooses which cards the list offers, by whether a game takes them.
+    pub fn set_offer(&mut self, offer: Offer) {
+        if self.offer != offer {
+            self.offer = offer;
+            self.refilter();
+        }
     }
 
     /// Toggles hiding cards currently in the main deck (`Zone::Main` / commander).
@@ -699,6 +727,7 @@ impl DeckBuilder {
         self.kind = None;
         self.cmc = None;
         self.rarity = None;
+        self.offer = Offer::default();
         self.show_in_deck = self.adventure();
         self.show_in_sideboard = false;
         self.retext();
@@ -815,15 +844,6 @@ impl DeckBuilder {
     /// because a colour's and a type's word are in `buildui`'s own tables —
     /// the type's key stays English on purpose, since it is matched against a
     /// printed type line.
-    ///
-    /// [`Self::playable_only`] is in the list although [`Self::filtered`]
-    /// leaves it out, and the two are right about different questions.
-    /// `filtered` answers "is there anything for a Clear button to clear",
-    /// and a standing preference is not that. This answers "is something
-    /// hiding cards", where the switch is the **largest** of the four: it
-    /// hides every card the engine cannot play as printed, which is more than
-    /// any colour or type chip drops, and it is on by default — so a player
-    /// who never touched it is exactly the player who will not think of it.
     #[must_use]
     pub fn chips_in_force(&self) -> Vec<Chip<'_>> {
         let mut out = Vec::new();
@@ -836,8 +856,10 @@ impl DeckBuilder {
         if let Some(cmc) = self.cmc {
             out.push(Chip::Cmc(cmc));
         }
-        if !self.show_unplayable {
-            out.push(Chip::PlayableOnly);
+        match self.offer {
+            Offer::Playable => out.push(Chip::PlayableOnly),
+            Offer::All => {}
+            Offer::Missing => out.push(Chip::MissingOnly),
         }
         if self.hide_in_deck() && (!self.main.is_empty() || !self.commanders.is_empty()) {
             out.push(Chip::HideInDeck);
@@ -856,6 +878,7 @@ impl DeckBuilder {
             || self.kind.is_some()
             || self.cmc.is_some()
             || self.rarity.is_some()
+            || self.offer != Offer::default()
             || self.show_in_deck != self.adventure()
             || self.show_in_sideboard
     }
@@ -939,11 +962,15 @@ impl DeckBuilder {
             };
             ordered.then_with(named)
         });
-        self.results = order
+        // What a game takes stands first, each half in the order chosen: a
+        // search for a card to play with never starts with one to wait for.
+        let (mut results, waiting): (Vec<usize>, Vec<usize>) = order
             .iter()
             .copied()
             .filter(|&slot| !hidden[slot] && self.matches(&self.pool[slot]))
-            .collect();
+            .partition(|&slot| self.pool[slot].plays());
+        results.extend(waiting);
+        self.results = results;
         self.order = order;
     }
 
@@ -953,14 +980,11 @@ impl DeckBuilder {
     /// switch with a state a player can see at a glance, and the box is a
     /// sentence. They meet here, with `and` between them.
     ///
-    /// **`playable_only` is deliberately not a term.** It is a safety
-    /// default rather than a search — it hides the cards the engine does
-    /// nothing with — and as `is:playable` in the string it would mean the
-    /// box was never empty, the placeholder never shown, and clearing the
-    /// box would quietly offer stubs. `is:playable`, `is:partial` and
-    /// `is:stub` exist as terms beside it, for asking on purpose.
+    /// [`Self::offer`] is a switch and not a term, so that it is set and
+    /// cleared at a glance. `is:playable`, `is:partial` and `is:stub` exist
+    /// beside it, for a search that is written out.
     fn matches(&self, card: &PoolCard) -> bool {
-        if !self.show_unplayable && card.coverage == Coverage::Unimplemented {
+        if !self.offer.admits(card) {
             return false;
         }
         if let Some(kind) = &self.kind
@@ -1186,6 +1210,7 @@ impl DeckBuilder {
         // Returning to the builder is not a request to raise the phone keyboard.
         self.focus = BuildField::Search;
         self.picker = None;
+        self.replacing = None;
     }
 
     /// The gateway's answer.
@@ -1419,6 +1444,7 @@ impl DeckBuilder {
             self.add_print(slot, zone, choice)
         };
         self.picker = None;
+        self.replacing = None;
         added
     }
 
@@ -1880,6 +1906,7 @@ impl DeckBuilder {
             BuildField::Name
             | BuildField::PickerSet
             | BuildField::Assist
+            | BuildField::ReplaceSearch
             | BuildField::DeckSearch => BuildField::Search,
             BuildField::ListName => BuildField::ListSearch,
             BuildField::ListSearch => BuildField::ListName,
@@ -1900,6 +1927,7 @@ impl DeckBuilder {
             | BuildField::ListSearch
             | BuildField::Assist
             | BuildField::ImportName
+            | BuildField::ReplaceSearch
             | BuildField::ImportSearch => self.buffer(self.focus).text(),
         }
     }
@@ -1915,6 +1943,7 @@ impl DeckBuilder {
             | BuildField::ListSearch
             | BuildField::Assist
             | BuildField::ImportName
+            | BuildField::ReplaceSearch
             | BuildField::ImportSearch) => {
                 self.edit_buffer(field, |b| {
                     b.clear();
@@ -1944,6 +1973,10 @@ impl DeckBuilder {
                 .list_editor
                 .as_ref()
                 .map_or(&self.search.field, |list| &list.search.field),
+            BuildField::ReplaceSearch => self
+                .replacing
+                .as_ref()
+                .map_or(&self.search.field, |open| &open.search.field),
             BuildField::ImportName | BuildField::ImportSearch => {
                 self.review_buffer(field).unwrap_or(&self.search.field)
             }
@@ -1974,6 +2007,12 @@ impl DeckBuilder {
                     return;
                 };
                 &mut p.set_query
+            }
+            BuildField::ReplaceSearch => {
+                let Some(open) = &mut self.replacing else {
+                    return;
+                };
+                &mut open.search.field
             }
             BuildField::ImportName | BuildField::ImportSearch => return,
             BuildField::ListName | BuildField::ListSearch => {
@@ -2007,6 +2046,7 @@ impl DeckBuilder {
                 }
             }
             BuildField::ListSearch => self.refilter_list(),
+            BuildField::ReplaceSearch => self.find_replacements(),
             BuildField::ImportName | BuildField::ImportSearch | BuildField::DeckSearch => {}
             BuildField::Assist => {
                 // Central refuses a longer prompt whole: the box holds no more.
@@ -2034,6 +2074,7 @@ impl DeckBuilder {
             | BuildField::ListSearch
             | BuildField::Assist
             | BuildField::ImportName
+            | BuildField::ReplaceSearch
             | BuildField::ImportSearch) => {
                 self.edit_buffer(field, |b| b.insert(&ch.to_string()));
             }
@@ -2051,6 +2092,7 @@ impl DeckBuilder {
             | BuildField::ListSearch
             | BuildField::Assist
             | BuildField::ImportName
+            | BuildField::ReplaceSearch
             | BuildField::ImportSearch) => {
                 self.edit_buffer(field, |b| {
                     b.delete_back();
@@ -2083,21 +2125,32 @@ impl DeckBuilder {
 
     // ------------------------------------------------------- what it adds up to
 
-    /// The main deck's cards that will not play as printed
-    /// ([`super::Coverage::trustworthy`]), by the name the player reads, once
-    /// each and in the list's order: the ones `Counts::shaky` counts.
+    /// The deck's cards no game takes ([`PoolCard::plays`]), sideboard and
+    /// commanders included, once each and in the lists' order: the ones
+    /// [`Counts::waiting`] counts copies of.
     #[must_use]
-    pub fn shaky_names(&self) -> Vec<String> {
-        let mut names: Vec<String> = Vec::new();
-        for entry in &self.main {
-            if let Some(card) = self.pool.get(entry.slot)
-                && !card.coverage.trustworthy()
-                && !names.contains(&card.name)
-            {
-                names.push(card.name.clone());
+    pub fn waiting_slots(&self) -> Vec<usize> {
+        let mut slots: Vec<usize> = Vec::new();
+        for entry in self.main.iter().chain(&self.side) {
+            if self.waits(entry) && !slots.contains(&entry.slot) {
+                slots.push(entry.slot);
             }
         }
-        names
+        slots
+    }
+
+    /// [`Self::waiting_slots`] by the names the player reads.
+    #[must_use]
+    pub fn waiting_names(&self) -> Vec<String> {
+        self.waiting_slots()
+            .into_iter()
+            .map(|slot| self.pool[slot].name.clone())
+            .collect()
+    }
+
+    /// Whether a row's card is one no game takes.
+    fn waits(&self, entry: &Entry) -> bool {
+        self.pool.get(entry.slot).is_some_and(|card| !card.plays())
     }
 
     /// What the deck adds up to as it is stored, its commanders among the
@@ -2108,6 +2161,9 @@ impl DeckBuilder {
         let mut counts = self.tally(self.main.iter().map(|entry| (entry, entry.count)));
         for entry in &self.side {
             counts.side += u32::from(entry.count);
+            if self.waits(entry) {
+                counts.waiting += u32::from(entry.count);
+            }
         }
         counts
     }
@@ -2128,8 +2184,8 @@ impl DeckBuilder {
             } else {
                 counts.spells += n;
             }
-            if !card.coverage.trustworthy() {
-                counts.shaky += n;
+            if !card.plays() {
+                counts.waiting += n;
             }
         }
         counts
@@ -2258,6 +2314,13 @@ impl DeckBuilder {
                 message: Phrase::CardGoneFromPool.fill(lang, &[name]),
             });
         }
+        if counts.waiting > 0 && self.refuses_waiting {
+            out.push(Problem {
+                blocking: true,
+                message: Phrase::GatewayKeepsNoWaiting
+                    .fill(lang, &[&self.waiting_names().join(", ")]),
+            });
+        }
         self.choice_problems(lang, &mut out);
         // Advice from here down. None of it stops a save.
         if let Some(name) = &self.stale_commander {
@@ -2303,17 +2366,31 @@ impl DeckBuilder {
                 ),
             });
         }
-        if counts.shaky > 0 {
-            // Named, as the import's review names them (QA 07.12.2026: "8
-            // cards are not fully implemented" beside an import that had
-            // said every card was playable, and neither said which).
-            let names = self.shaky_names().join(", ");
+        if !self.refuses_waiting
+            && let Some(message) = self.waiting_line(lang)
+        {
             out.push(Problem {
                 blocking: false,
-                message: Phrase::ShakyCards.fill_count(lang, counts.shaky as usize, &[&names]),
+                message,
             });
         }
         out
+    }
+
+    /// How many copies no game takes and which cards they are, or `None` for
+    /// a deck that is ready. Named, as the import's review names them (QA
+    /// 07.12.2026: "8 cards are not fully implemented" beside an import that
+    /// had said every card was playable, and neither said which).
+    #[must_use]
+    pub fn waiting_line(&self, lang: Lang) -> Option<String> {
+        let copies = self.counts().waiting;
+        (copies > 0).then(|| {
+            Phrase::ShakyCards.fill_count(
+                lang,
+                copies as usize,
+                &[&self.waiting_names().join(", ")],
+            )
+        })
     }
 
     /// Whether the deck would save.
@@ -2624,11 +2701,11 @@ fn print_key(print: &PrintChoice) -> (String, String, String, u8) {
     )
 }
 
-/// Returns the verified Scryfall reference rarity for a compiled pool card when `card`
-/// matches the compiled registry entry by `oracle_id` or printed name.
+/// Returns the verified Scryfall reference rarity for a pool card when `card`
+/// matches this build's own entry by `oracle_id` or printed name.
 fn reference_pool_rarity(card: &PoolCard) -> Option<baylee_cardtext::Rarity> {
     let idx = baylee_core::ids::CardIndex::new(card.index);
-    if let Some(def) = baylee_cards::by_index(idx)
+    if let Some(def) = baylee_cards::known(idx)
         && ((!card.oracle_id.is_empty() && card.oracle_id == def.oracle_id)
             || (!card.english_name.is_empty() && card.english_name == def.name())
             || (!card.name.is_empty() && card.name == def.name()))
@@ -2637,13 +2714,13 @@ fn reference_pool_rarity(card: &PoolCard) -> Option<baylee_cardtext::Rarity> {
         return Some(r);
     }
     if !card.english_name.is_empty()
-        && let Some(by_name_idx) = baylee_cards::decks::by_name(&card.english_name)
+        && let Some(by_name_idx) = baylee_cards::decks::known_by_name(&card.english_name)
         && let Some(r) = baylee_cards::sides::rarity(by_name_idx)
     {
         return Some(r);
     }
     if !card.name.is_empty()
-        && let Some(by_name_idx) = baylee_cards::decks::by_name(&card.name)
+        && let Some(by_name_idx) = baylee_cards::decks::known_by_name(&card.name)
         && let Some(r) = baylee_cards::sides::rarity(by_name_idx)
     {
         return Some(r);

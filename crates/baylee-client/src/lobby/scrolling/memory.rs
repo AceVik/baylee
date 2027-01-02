@@ -31,6 +31,8 @@ pub(crate) enum List {
     ImportRows,
     /// The import dialog's search: the pool cards it found.
     ImportFound,
+    /// The cards to take in a missing card's place.
+    Replace,
     /// The terms sheet's text (WP1).
     Terms,
     /// The About sheet's text (WP1).
@@ -88,6 +90,7 @@ pub(crate) struct Scrolled {
     transfer: f32,
     import_rows: f32,
     import_found: f32,
+    replace: f32,
     terms: f32,
     about: f32,
     donate: f32,
@@ -142,6 +145,7 @@ impl Scrolled {
             List::Transfer => self.transfer,
             List::ImportRows => self.import_rows,
             List::ImportFound => self.import_found,
+            List::Replace => self.replace,
             List::Terms => self.terms,
             List::About => self.about,
             List::Donate => self.donate,
@@ -178,6 +182,7 @@ impl Scrolled {
             List::Transfer => self.transfer = at,
             List::ImportRows => self.import_rows = at,
             List::ImportFound => self.import_found = at,
+            List::Replace => self.replace = at,
             List::Terms => self.terms = at,
             List::About => self.about = at,
             List::Donate => self.donate = at,

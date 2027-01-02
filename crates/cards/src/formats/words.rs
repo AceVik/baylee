@@ -43,7 +43,7 @@ pub fn in_english(problems: &[Problem]) -> String {
 
 fn one(problem: Problem) -> String {
     let card = |n: u32| {
-        crate::by_index(CardIndex::new(n))
+        crate::known(CardIndex::new(n))
             .map_or_else(|| format!("card #{n}"), |def| def.name().to_string())
     };
     let cards = |n: u32| {

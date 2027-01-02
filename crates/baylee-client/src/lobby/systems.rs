@@ -31,6 +31,7 @@ pub(super) fn lend_the_pool(
     mut state: ResMut<LobbyState>,
     mailbox: Res<Mailbox>,
     duel: Option<ResMut<crate::Duel>>,
+    mut lent: Local<(usize, String)>,
 ) {
     let Some(mut duel) = duel else {
         return;
@@ -47,11 +48,12 @@ pub(super) fn lend_the_pool(
         dispatch(&mut state, &mailbox, request);
         return;
     }
-    let same = duel.naming.pool.as_ref().is_some_and(|lent| {
-        lent.len() == pool.len() && lent.first().map(|c| &c.name) == pool.first().map(|c| &c.name)
-    });
-    if !same {
-        duel.naming.pool = Some(std::sync::Arc::new(pool.to_vec()));
+    let first = pool.first().map_or("", |card| &card.name);
+    if duel.naming.pool.is_none() || lent.0 != pool.len() || lent.1 != first {
+        *lent = (pool.len(), first.to_string());
+        // Only what the engine knows can be named to it.
+        let known = pool.iter().filter(|card| card.plays()).cloned().collect();
+        duel.naming.pool = Some(std::sync::Arc::new(known));
     }
 }
 
@@ -288,7 +290,12 @@ pub(super) fn poll(
                     super::decks::migration::receive(&mut state, &mailbox, update);
                 }
                 Reply::VaultLogin(login) => state.vault_login = Some(login),
-                Reply::Event(event) => {
+                Reply::Event(mut event) => {
+                    // A Central account's decks are kept there and not on the
+                    // gateway, whatever that gateway's age.
+                    if let LobbyEvent::Pool { keeps_waiting, .. } = &mut event {
+                        *keeps_waiting |= state.has_central_account();
+                    }
                     if matches!(
                         event,
                         LobbyEvent::ChallengeSeated { .. }
@@ -968,6 +975,8 @@ pub(super) fn softkeys(
                         scrolled.set(List::Pool, 0.0);
                     } else if changed && field == BuildField::ImportSearch {
                         scrolled.set(List::ImportFound, 0.0);
+                    } else if changed && field == BuildField::ReplaceSearch {
+                        scrolled.set(List::Replace, 0.0);
                     }
                 }
                 SoftKey::Caret { cursor, anchor } => {

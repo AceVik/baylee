@@ -124,7 +124,7 @@ pub fn registration(
     let sideboard = zone(sideboard, formats::SIDEBOARD_MAX)?;
     let mut leaders = Vec::with_capacity(commanders.len());
     for name in commanders {
-        let index = crate::decks::by_name(name).ok_or("unknown ranked commander")?;
+        let index = crate::decks::known_by_name(name).ok_or("unknown ranked commander")?;
         if leaders.iter().any(|c: &DeckCard| c.index == index) {
             return Err("a commander can only be registered once".into());
         }
@@ -144,6 +144,12 @@ pub fn registration(
         return Err(
             "ranked decks hold at most 250 cards including sideboard and commanders".into(),
         );
+    }
+    // Named here and not met one by one as an unknown card: the deck's player
+    // has to replace all of them.
+    let missing = deck.unplayable();
+    if !missing.is_empty() {
+        return Err(crate::decks::unplayable_in_english(&missing));
     }
     let mut hash = Sha256::new();
     hash.update(b"baylee-ranked-registration-v1\0");
@@ -207,7 +213,7 @@ fn zone(rows: &[String], limit: usize) -> Result<Vec<DeckCard>, String> {
         {
             return Err("invalid printing UUID".into());
         }
-        let index = crate::decks::by_name(&row.name).ok_or("unknown ranked card")?;
+        let index = crate::decks::known_by_name(&row.name).ok_or("unknown ranked card")?;
         crate::print_rules::validate_choices(index, row.print.choices)?;
         copies.extend(std::iter::repeat_n(
             DeckCard::chosen(index, &row.print),

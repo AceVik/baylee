@@ -122,7 +122,7 @@ impl Held {
 /// knows nothing about has no row, which is what a client takes as "not
 /// known" rather than as a card with no printings.
 fn assemble(records: &PoolRecords, council: &List) -> PoolFactsBody {
-    let lines = baylee_cards::pool::rows()
+    let lines = baylee_cards::pool::every_row()
         .iter()
         .filter_map(|card| {
             let legalities = records.verdicts.get(card.oracle_id);

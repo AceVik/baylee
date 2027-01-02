@@ -182,32 +182,19 @@ pub(crate) struct ParsedLine {
     pub(crate) print: baylee_core::deckrow::PrintChoice,
 }
 
-/// Which of the two facts a name the pool does not know actually stands for.
-///
-/// `baylee_cards::decks::by_name` answers `None` for a typo and for Black
-/// Lotus alike, and the second is the common one: this build compiles 2716 of
-/// the ledger's 33 694 cards, so **92 %** of the real cards a player might
-/// type are real and unavailable here. Telling that player `unknown card`
-/// sends them hunting a spelling mistake they did not make — the one thing
-/// the message rules out is the thing that is true.
-///
-/// The ledger is what can tell them apart, because it numbers every card
-/// there is rather than this pool. It is asked only here, on a path that has
-/// already missed in the pool's perfect hash, so a deck that imports cleanly
-/// never reaches it at all.
-///
-/// It does not make such a card playable and does not hint that it might: the
-/// deck is refused either way, and only the reason changes. `if_no_card` is
-/// what to say when the name is nothing, which differs by where it was
-/// written.
-/// What a real card this build compiles nothing for is called, wherever it
-/// is refused. One string, because a player who meets it twice through two
-/// routes has met one problem.
-pub(crate) const EXISTS_UNPLAYABLE: &str = "that card exists but this server cannot play it";
+/// What a real card no deck here may hold is called: one played for ante
+/// (CR 407.3), a plane or a scheme, an online double of a card. A card this
+/// build only cannot *play* is no such card: a deck keeps it and the table
+/// refuses it ([`crate::unplayable`]).
+pub(crate) const NO_DECK_TAKES_IT: &str = "that card exists but no deck here may hold it";
 
+/// Which of the two facts a name no deck line may name stands for: a typo,
+/// answered with `if_no_card`, or [`NO_DECK_TAKES_IT`]. The ledger tells them
+/// apart, because it numbers every card there is. Asked only after a name was
+/// looked up in vain, so a deck that imports cleanly never walks it.
 pub(crate) fn no_such_card(name: &str, if_no_card: &'static str) -> &'static str {
     if baylee_cards_index::row_by_name(name).is_some() {
-        EXISTS_UNPLAYABLE
+        NO_DECK_TAKES_IT
     } else {
         if_no_card
     }
@@ -216,6 +203,10 @@ pub(crate) fn no_such_card(name: &str, if_no_card: &'static str) -> &'static str
 /// Parses deck lines. Shared by `validate_deck` and `loaded_deck` so a deck
 /// can never pass one and explode the other: the expanded total is capped at
 /// [`decklimits::MAX_CARDS`], which is what a game has to be able to build.
+///
+/// A line may name any real card, also one this build cannot play
+/// ([`baylee_cards::decks::known_by_name`]): the deck is saved with it, and
+/// `loaded_deck` is where it is turned away from a game, with its cards named.
 ///
 /// How many copies of a card a deck may hold is not asked here. That is a
 /// format's question, and saving a deck is never refused for it
@@ -261,7 +252,7 @@ pub(crate) fn parse_deck_lines(
             return Err(err(StatusCode::BAD_REQUEST, "invalid printing UUID"));
         }
         let count = row.count;
-        let Some(index) = baylee_cards::decks::by_name(&row.name) else {
+        let Some(index) = baylee_cards::decks::known_by_name(&row.name) else {
             return Err(err(
                 StatusCode::BAD_REQUEST,
                 no_such_card(&row.name, "unknown card"),
@@ -312,7 +303,7 @@ pub(crate) fn validate_deck(body: &DeckBody) -> Result<(), (StatusCode, Json<Err
     }
     let mut leaders = Vec::with_capacity(named.len());
     for name in &named {
-        let Some(index) = baylee_cards::decks::by_name(name) else {
+        let Some(index) = baylee_cards::decks::known_by_name(name) else {
             return Err(err(
                 StatusCode::BAD_REQUEST,
                 no_such_card(name, "unknown commander"),

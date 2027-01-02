@@ -46,7 +46,6 @@ ZoneDeck = Deck
 ZoneSideboard = Sideboard
 NoArtForPrinting = 이 판본의 아트 없음
 NoRulesText = 규칙 텍스트 없음 – 이 Gateway에 카드 카탈로그가 없습니다
-NotAsPrinted = { $coverage } – 이 카드는 인쇄된 대로 작동하지 않습니다
 AddToDeck = + Deck
 AddToSideboard = + Sideboard
 MoveToSideboard = → Sideboard
@@ -74,7 +73,7 @@ ThinOnLands =
     }
 ShakyCards =
     { $count ->
-       *[other] 카드 { $count }장이 아직 완전히 구현되지 않아 인쇄된 대로 작동하지 않습니다: { $names }.
+       *[other] 카드 { $count }장을 아직 사용할 수 없습니다: { $names }. Deck은 보관되지만, 교체할 때까지 게임에 쓸 수 없습니다.
     }
 CardUnderneath = 아래
 CardAttached = 부착됨

@@ -486,16 +486,23 @@ impl Catalog {
                 }
             }
         }
-        let mut best: Vec<(Rank, u8, usize, usize)> = Vec::new();
+        // Of two cards that fit the words as well, the one that plays is first.
+        let waits = |slot: usize| self.rows.get(slot).is_some_and(|r| !r.plays());
+        let mut best: Vec<(Rank, bool, u8, usize, usize)> = Vec::new();
         // With only library fields all names have the same rank. Walk the
         // preordered bands and stop at the result limit. Evaluate each card
         // once even when the catalogue has several spellings for it.
         if needle.words.is_empty() {
-            return (0_u8..=3)
-                .flat_map(|level| {
+            return [false, true]
+                .into_iter()
+                .flat_map(|late| (0_u8..=3).map(move |level| (late, level)))
+                .flat_map(|(late, level)| {
                     self.shortest.iter().copied().filter({
                         let priorities = &preferred;
-                        move |slot| priorities.get(*slot).copied().unwrap_or(3) == level
+                        move |slot| {
+                            priorities.get(*slot).copied().unwrap_or(3) == level
+                                && waits(*slot) == late
+                        }
                     })
                 })
                 .filter(|slot| {
@@ -523,11 +530,12 @@ impl Catalog {
             }
             let key = (
                 rank,
+                waits(slot),
                 preferred.get(slot).copied().unwrap_or(3),
                 name.folded.len(),
                 slot,
             );
-            if let Some(previous) = best.last_mut().filter(|k| k.3 == slot) {
+            if let Some(previous) = best.last_mut().filter(|k| k.4 == slot) {
                 *previous = (*previous).min(key);
             } else {
                 best.push(key);
@@ -538,6 +546,6 @@ impl Catalog {
             best.truncate(RESULTS);
         }
         best.sort_unstable();
-        best.into_iter().map(|r| r.3).collect()
+        best.into_iter().map(|r| r.4).collect()
     }
 }

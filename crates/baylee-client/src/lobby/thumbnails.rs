@@ -106,6 +106,14 @@ pub(crate) fn spawn_sized(
         entity.insert(Thumbnail(small(url), card.finish));
     }
     let id = entity.id();
+    if let Some(why) = card.waiting {
+        let words = match width {
+            Val::Px(width) => width >= crate::shellkit::waiting::WORDS_FROM,
+            // As wide as its card on the deck board.
+            _ => true,
+        };
+        commands.queue(move |world: &mut World| sign(world, id, why, radius, words));
+    }
     if let Some(url) = &card.url {
         let url = small(url);
         let finish = card.finish;
@@ -143,6 +151,27 @@ pub(crate) fn spawn_sized(
         });
     }
     id
+}
+
+/// Puts the red sign on a picture whose card no game takes.
+fn sign(
+    world: &mut World,
+    picture: Entity,
+    why: baylee_client_core::deckbuilder::Waiting,
+    radius: Val,
+    words: bool,
+) {
+    let Some(fonts) = world.get_resource::<crate::hud::UiFonts>() else {
+        return;
+    };
+    let lang = world
+        .get_resource::<LobbyState>()
+        .map_or(baylee_client_core::Lang::En, |state| state.lobby.lang());
+    let marks = crate::shellkit::waiting::on_picture(fonts, lang, why, radius, words);
+    if world.get_entity(picture).is_ok() {
+        world.commands().entity(picture).with_children(marks);
+        world.flush();
+    }
 }
 
 #[allow(clippy::type_complexity)] // Bevy query: visible image placeholders
@@ -490,10 +519,14 @@ pub(super) fn prefetch_art(
     mut state: ResMut<LobbyState>,
     mut cache: ResMut<ArtCache>,
     mut portraits: Local<super::central::decks::portraits::Backfill>,
+    mut wanted: Local<super::central::decks::wanted::Wanted>,
+    time: Option<Res<Time<Real>>>,
     mut asked: Local<Vec<String>>,
     mut artists: ResMut<artists::Lookup>,
 ) {
     portraits.poll(&mut state);
+    let now = time.map_or(0.0, |time| time.elapsed_secs_f64());
+    wanted.poll(&state, &portraits, now);
     artists.poll(&mut state);
     if !state.is_changed() {
         return;
@@ -711,6 +744,7 @@ mod tests {
                 back_url: None,
                 finish: default(),
                 index: None,
+                waiting: None,
             },
         );
         world.flush();
@@ -748,6 +782,7 @@ mod tests {
                     back_url: None,
                     finish,
                     index: None,
+                    waiting: None,
                 },
             );
             world.flush();

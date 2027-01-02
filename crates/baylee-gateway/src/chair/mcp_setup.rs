@@ -20,7 +20,7 @@ use baylee_protocol::MCP_CHAIR_PREFIX;
 /// @return 400: `$ErrorBody` "Invalid deck"
 /// @return 401: `$ErrorBody` "Invalid seat capability"
 /// @return 403: `$ErrorBody` "The seat is not an MCP delegate or the host assigned the deck"
-/// @return 409: `$ErrorBody` "The room has started or the deck does not meet its rules"
+/// @return 409: `$ErrorBody` "The room has started or the deck does not meet its rules or holds a card that cannot be played"
 /// @return 429: `$ErrorBody` "Too many chair changes"
 pub(crate) async fn set_deck(
     State(state): State<Shared>,
@@ -32,21 +32,6 @@ pub(crate) async fn set_deck(
     validate_deck(&body)?;
     let deck = delegated_deck(&host, body);
     let loaded = crate::routes::loaded_deck(&deck)?;
-    if loaded
-        .main
-        .iter()
-        .chain(&loaded.sideboard)
-        .chain(&loaded.commanders)
-        .any(|row| {
-            !baylee_cards::by_index(row.index)
-                .is_some_and(baylee_cards::dsl::CardDef::is_fully_read)
-        })
-    {
-        return Err(err(
-            StatusCode::BAD_REQUEST,
-            "choose Implemented or Generated cards",
-        ));
-    }
     state
         .blocks
         .check_loaded(&loaded, time::OffsetDateTime::now_utc())?;

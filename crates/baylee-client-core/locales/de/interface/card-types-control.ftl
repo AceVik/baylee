@@ -46,7 +46,6 @@ ZoneDeck = im Deck
 ZoneSideboard = im Sideboard
 NoArtForPrinting = kein Bild für diesen Druck
 NoRulesText = kein Regeltext – dieses Gateway hat keinen Kartenkatalog
-NotAsPrinted = { $coverage } – diese Karte funktioniert nicht wie gedruckt
 AddToDeck = + Deck
 AddToSideboard = + Sideboard
 MoveToSideboard = → Sideboard
@@ -59,7 +58,7 @@ HeldInSideboard = { $count } im Sideboard
 HeldInBoth = { $count } im Deck, { $sideboard } im Sideboard
 CoverageGenerated = ungetestet
 CoveragePartial = teilweise
-CoverageStub = Platzhalter
+CoverageStub = noch nicht umgesetzt
 TabMain = Deck { $count }
 TabSide = Sideboard { $count }
 EmptyTheDeck = Deck leeren
@@ -75,8 +74,8 @@ ThinOnLands =
     }
 ShakyCards =
     { $count ->
-        [one] { $count } Karte ist noch nicht vollständig umgesetzt und funktioniert nicht wie gedruckt: { $names }.
-       *[other] { $count } Karten sind noch nicht vollständig umgesetzt und funktionieren nicht wie gedruckt: { $names }.
+        [one] { $count } Karte ist noch nicht spielbar: { $names }. Das Deck bleibt gespeichert, aber kein Spiel nimmt es an, bis sie ersetzt ist.
+       *[other] { $count } Karten sind noch nicht spielbar: { $names }. Das Deck bleibt gespeichert, aber kein Spiel nimmt es an, bis sie ersetzt sind.
     }
 CardUnderneath = DARUNTER
 CardAttached = ANGELEGT

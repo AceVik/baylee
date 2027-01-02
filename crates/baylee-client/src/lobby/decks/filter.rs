@@ -52,7 +52,7 @@ pub(in crate::lobby) fn filtered_mine_indices(
             if ui.favourites_only && !prefs.favourite(&deck.id) {
                 return false;
             }
-            if ui.playable_only && (deck.unplayable > 0 || !deck.blocked.is_empty()) {
+            if ui.playable_only && !deck.ready() {
                 return false;
             }
             true
@@ -90,7 +90,7 @@ pub(in crate::lobby) fn filtered_house_indices(state: &LobbyState) -> Vec<usize>
             if !deck_picker::matches_colors(&deck.identity, ui.colors) {
                 return false;
             }
-            if ui.playable_only && (deck.unplayable > 0 || !deck.blocked.is_empty()) {
+            if ui.playable_only && !deck.ready() {
                 return false;
             }
             true

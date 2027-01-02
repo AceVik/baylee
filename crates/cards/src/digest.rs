@@ -8,7 +8,7 @@
 //! skipped, because a summary that refused a whole deck over one row would
 //! be a sidebar that went blank.
 
-use baylee_cards_dsl::{CardDef, Coverage};
+use baylee_cards_dsl::CardDef;
 use baylee_core::color::ColorSet;
 use baylee_core::deckdigest::{Digest, Leader};
 use baylee_core::deckrow;
@@ -16,9 +16,9 @@ use baylee_core::types::TypeSet;
 
 use crate::pool::letters;
 
-/// The registry's card for a name, if this build knows it.
+/// The card of a name, whether or not this build can play it.
 fn named(name: &str) -> Option<&'static CardDef> {
-    crate::decks::by_name(name).and_then(crate::by_index)
+    crate::decks::known_by_name(name).and_then(crate::known)
 }
 
 /// The colours any of these cards' identities holds (CR 903.4), as `WUBRG`
@@ -40,10 +40,32 @@ pub fn digest(cards: &[String], sideboard: &[String], commanders: &[String]) -> 
     // Saturating: the gateway caps a deck at 250 cards, but the offline
     // lobby reads a file anyone can edit, and a row may claim a million.
     let copies = main.iter().fold(0u32, |n, r| n.saturating_add(r.count));
-    let side_copies = sideboard
+    let side: Vec<deckrow::Row> = sideboard
         .iter()
         .filter_map(|r| deckrow::parse(r).ok())
+        .collect();
+    let side_copies = side.iter().fold(0u32, |n, r| n.saturating_add(r.count));
+
+    // Copies, as the deck counts them, wherever they lie: a game may hold none
+    // of them, in the sideboard or in the command zone either.
+    let plays = |name: &str| named(name).is_some_and(CardDef::is_fully_read);
+    let mut unplayable = main
+        .iter()
+        .chain(&side)
+        .filter(|r| !plays(&r.name))
         .fold(0u32, |n, r| n.saturating_add(r.count));
+
+    let mut missing = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    let leading = commanders.iter().map(String::as_str);
+    for name in leading.chain(main.iter().chain(&side).map(|r| r.name.as_str())) {
+        if let Some(card) = named(name).filter(|card| !card.is_fully_read()) {
+            let index = card.index.get();
+            if seen.insert(index) {
+                missing.push(index);
+            }
+        }
+    }
 
     let mut missing_leaders = 0u32;
     let leaders = commanders
@@ -62,18 +84,14 @@ pub fn digest(cards: &[String], sideboard: &[String], commanders: &[String]) -> 
                 .map(|r| &r.print);
             if chosen.is_none() {
                 missing_leaders = missing_leaders.saturating_add(1);
+                if !plays(name) {
+                    unplayable = unplayable.saturating_add(1);
+                }
             }
             picture(name, card, chosen)
         })
         .collect();
     let copies = copies.saturating_add(missing_leaders);
-
-    // Copies, as the deck counts them: four stubs are four cards that will
-    // not play.
-    let unplayable = main
-        .iter()
-        .filter(|r| named(&r.name).is_none_or(|c| c.coverage == Coverage::Unimplemented))
-        .fold(0u32, |n, r| n.saturating_add(r.count));
 
     // A commander is a deck's picture; without one, its signature spell
     // (weighting mana value, planeswalker/legendary status, and playset copy
@@ -103,6 +121,7 @@ pub fn digest(cards: &[String], sideboard: &[String], commanders: &[String]) -> 
         identity,
         leaders,
         unplayable,
+        missing,
         signature,
     }
 }
@@ -251,6 +270,17 @@ mod tests {
         assert_eq!(d.leaders[1].lang, "en");
     }
 
+    /// A deck reads the same whether or not its cards can be played: a card
+    /// without a definition has its colours and its picture in it too.
+    #[test]
+    fn a_card_nobody_can_play_yet_counts_like_any_other() {
+        let d = digest(&rows(&["1 Shahrazad", "1 Falling Star"]), &[], &[]);
+        assert_eq!((d.identity.as_str(), d.unplayable), ("WR", 2));
+        let signature = d.signature.expect("its dearest spell");
+        assert_eq!(signature.name, "Falling Star");
+        assert!(!signature.scryfall_id.is_empty());
+    }
+
     /// A commander's row is found by the card it names, so a row in
     /// Scryfall's whole spelling of a two-faced card still gives the
     /// printing the player chose, and the picture knows it has a back.
@@ -298,8 +328,9 @@ mod tests {
             .unwrap_or_else(|| panic!("the pool has a {cmc}-drop"))
     }
 
-    /// Copies of stubs and of cards this build does not know, in the main
-    /// deck only; a playable card and the sideboard cost nothing.
+    /// Copies of every card no game takes, wherever in the deck they lie: a
+    /// stub, a card without a definition, a name that is no card. A playable
+    /// card costs nothing.
     #[test]
     fn unplayable_counts_the_copies_this_build_cannot_play() {
         let stub = registry_rows()
@@ -313,12 +344,22 @@ mod tests {
                 &format!("4 {}", fine.english_name),
                 "2 A Card No Build Has Ever Heard Of",
             ]),
-            &rows(&[&format!("4 {}", stub.english_name)]),
-            &[],
+            &rows(&["1 Chaos Orb"]),
+            &["Falling Star".to_owned()],
         );
-        assert_eq!(d.unplayable, 5, "{d:?}");
+        assert_eq!(d.unplayable, 7, "{d:?}");
+        // Named once each, the one that leads first, and no name of no card.
+        let index = |name| crate::decks::known_by_name(name).unwrap().get();
+        assert_eq!(
+            d.missing,
+            [
+                index("Falling Star"),
+                index(&stub.english_name),
+                index("Chaos Orb")
+            ]
+        );
         let clean = digest(&rows(&[&format!("4 {}", fine.english_name)]), &[], &[]);
-        assert_eq!(clean.unplayable, 0);
+        assert_eq!((clean.unplayable, clean.missing.len()), (0, 0));
     }
 
     /// Without a commander a deck is pictured by its most expensive spell,

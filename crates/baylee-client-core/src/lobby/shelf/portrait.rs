@@ -112,8 +112,8 @@ impl Portrait {
         static REVISION: OnceLock<String> = OnceLock::new();
         REVISION.get_or_init(|| {
             let mut hash = Sha256::new();
-            // v2 preserves per-copy colour choices during legality checks.
-            hash.update(b"baylee/deck-analysis/v2");
+            // v3 knows every card the deck waits for, and not the first eight.
+            hash.update(b"baylee/deck-analysis/v3");
             hash.update(env!("CARGO_PKG_VERSION"));
             for card in baylee_cards::formats::EUROPEAN_BANS {
                 hash.update(card.get().to_le_bytes());
@@ -159,7 +159,7 @@ impl Portrait {
                 continue;
             };
             let Some(card) =
-                baylee_cards::decks::by_name(&row.name).and_then(baylee_cards::by_index)
+                baylee_cards::decks::known_by_name(&row.name).and_then(baylee_cards::known)
             else {
                 unresolved += u64::from(row.count);
                 continue;
@@ -205,6 +205,7 @@ impl Portrait {
         deck.legality = self.legality;
         deck.identity = self.digest.identity;
         deck.unplayable = self.digest.unplayable;
+        deck.missing = self.digest.missing;
         deck.copies = self.digest.copies;
         deck.side_copies = self.digest.side_copies;
         deck.leaders = self.digest.leaders;

@@ -173,6 +173,21 @@ pub(super) fn builder_keys(
         if (state.build.covered() && !in_a_list) || state.confirm_leave {
             continue;
         }
+        if state.lobby.builder().replacing().is_some() {
+            // The sheet stands over both lists, and its box has the caret.
+            if state.build.nav == Nav::Field {
+                type_key(
+                    state,
+                    codes,
+                    scrolled,
+                    clipboard.as_deref_mut(),
+                    paste,
+                    &key,
+                    mailbox,
+                );
+            }
+            continue;
+        }
         if !in_a_list && crate::buildui::board::key_press(state, codes, &key, mailbox) {
             continue;
         }
@@ -198,6 +213,7 @@ pub(super) fn builder_keys(
 pub(super) enum Open {
     Menu,
     LeaveQuestion,
+    Replace,
     Card,
     /// The list's own filters, over the list.
     ListPanel,
@@ -221,6 +237,7 @@ pub(super) fn innermost(state: &LobbyState) -> Option<Open> {
     [
         (state.build.menu.is_some(), Open::Menu),
         (state.confirm_leave, Open::LeaveQuestion),
+        (deck.replacing().is_some(), Open::Replace),
         (deck.inspecting().is_some(), Open::Card),
         // The gear first, as on the pool: the list stays open behind it.
         (list && panel, Open::ListPanel),
@@ -272,6 +289,7 @@ fn escape(state: &mut ResMut<LobbyState>, scrolled: &mut Scrolled) {
     match innermost(state) {
         Some(Open::Menu) => state.build.menu = None,
         Some(Open::LeaveQuestion) => state.confirm_leave = false,
+        Some(Open::Replace) => super::build_press::replace_close(state),
         Some(Open::Card) => state.lobby.builder_mut().stop_inspecting(),
         Some(Open::ListPanel | Open::Panel) => state.lobby.builder_mut().close_panel(),
         Some(Open::List) => state.lobby.builder_mut().close_list(),
@@ -586,6 +604,20 @@ fn type_key(
             | BuildField::ListSearch
             | BuildField::ImportName
             | BuildField::ImportSearch => {}
+            // Enter takes the first card found. Before anything is typed it
+            // would take one nobody has looked at.
+            BuildField::ReplaceSearch => {
+                let first = state
+                    .lobby
+                    .builder()
+                    .replacing()
+                    .filter(|open| open.searching())
+                    .and_then(|open| open.offers().first())
+                    .map(|offer| offer.slot);
+                if let Some(slot) = first {
+                    super::build_press::replace_take(state, scrolled, slot);
+                }
+            }
         }
         return;
     }
@@ -674,6 +706,7 @@ fn type_key(
         match field {
             BuildField::Search => scrolled.set(List::Pool, 0.0),
             BuildField::ImportSearch => scrolled.set(List::ImportFound, 0.0),
+            BuildField::ReplaceSearch => scrolled.set(List::Replace, 0.0),
             _ => {}
         }
     }

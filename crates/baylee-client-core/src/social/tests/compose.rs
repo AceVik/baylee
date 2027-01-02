@@ -105,6 +105,37 @@ fn chat_rank_categories_precede_proximity_and_near_misses() {
     assert!(matches(&mut c, "lizzzning").is_empty());
 }
 
+/// Of cards that fit the words as well, those that play stand first. The card
+/// whose name was typed in full stays the first answer all the same.
+#[test]
+fn a_card_no_game_takes_stands_behind_those_that_play() {
+    let mut c = Composer::new();
+    let row = |name: &str, plays: bool| {
+        let mut row = crate::PoolCard::from_registry(&baylee_cards::pool::rows()[0]);
+        row.name = name.to_owned();
+        row.english_name = name.to_owned();
+        row.coverage = if plays {
+            crate::deckbuilder::Coverage::Implemented
+        } else {
+            crate::deckbuilder::Coverage::Unimplemented
+        };
+        assert_eq!(row.plays(), plays);
+        row
+    };
+    c.set_pool(
+        vec![
+            row("Orb", false),
+            row("Orb of A", false),
+            row("Orb of Dreams", true),
+            row("Chaos Orb", false),
+        ],
+        None,
+    );
+    assert_eq!(matches(&mut c, "orb"), vec![0, 2, 1, 3]);
+    assert_eq!(matches(&mut c, "orb of"), vec![2, 1]);
+    assert_eq!(matches(&mut c, "mv>=0")[0], 2);
+}
+
 #[test]
 fn both_names_fold_and_the_builder_interprets_fields() {
     let mut c = Composer::new();

@@ -114,12 +114,13 @@ DeckMeta = { $count } · SB { $sideboard }
 # A tile's badge: the deck the next game is played with.
 DecksNextGame = next game
 
-# A tile's badge: one card will not play. `$count` the count.
+# A tile's badge and the red line over a deck: how many of its cards cannot
+# be played yet. $count copies.
 # Arguments: count
 DecksUnplayable =
     { $count ->
-        [one] { $count } card won’t play
-       *[other] { $count } cards won’t play
+        [one] { $count } card cannot be played yet
+       *[other] { $count } cards cannot be played yet
     }
 
 # A tile's badge: the deck holds a card blocked on this gateway.

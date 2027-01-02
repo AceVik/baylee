@@ -31,7 +31,7 @@ the gateway, only where that was refused.
   section (`404`) has no such section; where only a part of one is missing, that
   part stays away. Nothing is ever a zero that was not counted.
 - **The gateway's**: overview, tables, finished games, players, cards (blocks
-  and how complete the sets are), cards in play, statistics, balance, play
+  and how complete the sets are), cards in play, wanted cards, statistics, balance, play
   times, connections, AI, notices, server, services and updates, database and
   backups, log and errors, limits and switches, audit log.
   **Central's** sections start with [Today](#today-at-central) and include
@@ -153,6 +153,20 @@ period before (`Plot::before`) and a limit (`Plot::limit`). The client draws the
   asks again by itself. Only
   a refused session (`401`) is a right that ended: then everything read under
   it is gone from the page.
+
+## Wanted cards
+
+This section lists the cards that lie in decks and that no game takes yet, the
+one most accounts wait for first, with its picture. Three figures over the list
+say how many cards are still to come, in how many decks and of how many accounts.
+Decks at Baylee Central are encrypted, so they count by account and not by deck:
+the accounts of the list include them, the decks and the formats are those
+stored at the gateway. Choose between what can still be written, what plays in part
+and what stays out, pick one format, or search. Nobody is named.
+
+**Copy as text** gives the whole list with each card's Oracle id, tab separated.
+Save it as a file, and `cargo run -p xtask -- wanted <file>` prints the cards to
+write next, without those that play by now and with what holds the others back.
 
 ## Today at Central
 

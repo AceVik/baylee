@@ -46,7 +46,6 @@ ZoneDeck = deck
 ZoneSideboard = sideboard
 NoArtForPrinting = sin ilustración para esta edición
 NoRulesText = sin texto de reglas – este gateway no tiene catálogo de cartas
-NotAsPrinted = { $coverage } – esta carta no funcionará como está impresa
 AddToDeck = + deck
 AddToSideboard = + sideboard
 MoveToSideboard = → sideboard
@@ -59,7 +58,7 @@ HeldInSideboard = { $count } en el sideboard
 HeldInBoth = { $count } en el deck, { $sideboard } en el sideboard
 CoverageGenerated = sin probar
 CoveragePartial = parcial
-CoverageStub = provisional
+CoverageStub = aún sin hacer
 TabMain = Principal { $count }
 TabSide = Sideboard { $count }
 EmptyTheDeck = Vaciar el deck
@@ -75,8 +74,8 @@ ThinOnLands =
     }
 ShakyCards =
     { $count ->
-        [one] { $count } carta aún no está completamente implementada y no funcionará como está impresa: { $names }.
-       *[other] { $count } cartas aún no están completamente implementadas y no funcionarán como están impresas: { $names }.
+        [one] { $count } carta aún no se puede jugar: { $names }. El deck se conserva, pero ninguna partida lo acepta hasta que la sustituyas.
+       *[other] { $count } cartas aún no se pueden jugar: { $names }. El deck se conserva, pero ninguna partida lo acepta hasta que las sustituyas.
     }
 CardUnderneath = DEBAJO
 CardAttached = ANEXADA

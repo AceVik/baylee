@@ -187,11 +187,11 @@ impl Blocks {
         let rows = cards.iter().chain(sideboard).filter_map(|line| {
             baylee_core::deckrow::parse(line)
                 .ok()
-                .and_then(|row| baylee_cards::decks::by_name(&row.name))
+                .and_then(|row| baylee_cards::decks::known_by_name(&row.name))
         });
         let leaders = commanders
             .iter()
-            .filter_map(|name| baylee_cards::decks::by_name(name));
+            .filter_map(|name| baylee_cards::decks::known_by_name(name));
         self.among(
             rows.chain(leaders).map(baylee_core::ids::CardIndex::get),
             now,

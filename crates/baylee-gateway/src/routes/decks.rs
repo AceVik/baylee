@@ -82,6 +82,11 @@ pub(crate) async fn list_decks(
                 leaders: digest.leaders,
                 signature: digest.signature,
                 unplayable: digest.unplayable,
+                missing: {
+                    let mut missing = digest.missing;
+                    missing.truncate(baylee_core::deckdigest::MISSING);
+                    missing
+                },
                 updated_at: d.updated_at,
                 sleeve: d.sleeve,
                 playmat: d.playmat,
@@ -122,7 +127,7 @@ pub(super) fn illegal(
 /// How `deck` stands in its own format.
 fn legality_of(deck: &Deck, table: Option<&baylee_catalog::PoolFacts>) -> DeckLegality {
     use baylee_cards::formats::{self, Rules, Standing};
-    let Ok(loaded) = crate::routes::loaded_deck(deck) else {
+    let Ok(loaded) = crate::routes::read_deck(deck) else {
         return DeckLegality {
             standing: "unknown",
             problems: Vec::new(),
@@ -187,6 +192,10 @@ pub(crate) struct DeckRow {
     /// @description How many main-deck cards, counting copies, this build
     /// cannot play.
     unplayable: u32,
+    /// @description The first of those cards by `CardIndex`, each once, at
+    /// most eight, the commanders first; left out when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    missing: Vec<u32>,
     /// @description When it was last saved, in unix seconds.
     updated_at: u64,
     /// @description The image id of its sleeve (`GET /images/{id}`), `null`

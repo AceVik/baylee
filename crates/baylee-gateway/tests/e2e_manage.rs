@@ -162,7 +162,7 @@ impl House {
     pub(crate) fn game_of_two_decks(&self, player: &str) -> (String, String) {
         let leader = baylee_cards::pool::rows()
             .iter()
-            .find(|c| c.commander && c.identity == "G")
+            .find(|c| c.plays() && c.commander && c.identity == "G")
             .map(|c| c.english_name.clone())
             .expect("this pool has a green commander");
         let deck = serde_json::json!({

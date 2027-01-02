@@ -185,7 +185,7 @@ pub(crate) fn filter_and_sort(
             {
                 return false;
             }
-            if picker.only_legal && (d.legality.illegal() || !d.blocked.is_empty()) {
+            if picker.only_legal && (d.legality.illegal() || !d.ready()) {
                 return false;
             }
             matches_colors(&d.identity, picker.color_mask)
@@ -227,6 +227,13 @@ pub(crate) fn default_status_badge(deck: &DeckSummary, lang: Lang) -> Option<Sta
         return Some(StatusBadge {
             icon: Some(glyph::CLOSE),
             text: blocked,
+            color: tokens::DANGER,
+        });
+    }
+    if deck.unplayable > 0 {
+        return Some(StatusBadge {
+            icon: Some(glyph::HOURGLASS),
+            text: shelf::unplayable_badge(lang, deck.unplayable),
             color: tokens::DANGER,
         });
     }

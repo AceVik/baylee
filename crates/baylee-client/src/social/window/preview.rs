@@ -19,8 +19,7 @@ pub(super) fn adventure_links(
             .0
             .strip_prefix('[')
             .and_then(|s| s.strip_suffix(']'))
-            .and_then(baylee_cards::decks::by_name)
-            .filter(|&id| baylee_cards::by_index(id).is_some())
+            .and_then(baylee_cards::decks::known_by_name)
         else {
             continue;
         };
@@ -116,7 +115,7 @@ pub(super) fn in_log(
 }
 
 /// Resolves a chat link through information already given to this seat, or its
-/// compiled registry entry when the table has not shown a printing of it yet.
+/// registry entry when the table has not shown a printing of it yet.
 fn identity(
     duel: &Duel,
     texts: Option<&crate::cardtext::CardTexts>,
@@ -124,7 +123,7 @@ fn identity(
     link: &rows::ChatCardLink,
 ) -> Option<CardIdentity> {
     let index = baylee_core::ids::CardIndex::new(link.card);
-    baylee_cards::by_index(index)?
+    baylee_cards::known(index)?
         .faces
         .get(usize::from(link.face))?;
     let current = duel.view.as_ref().and_then(|view| in_view(view, link));
@@ -426,7 +425,7 @@ fn scryfall_url(link: &rows::ChatCardLink) -> Option<String> {
             print.scryfall_id.trim()
         ));
     }
-    let def = baylee_cards::by_index(baylee_core::ids::CardIndex::new(link.card))?;
+    let def = baylee_cards::known(baylee_core::ids::CardIndex::new(link.card))?;
     let name = def
         .faces
         .get(usize::from(link.face))

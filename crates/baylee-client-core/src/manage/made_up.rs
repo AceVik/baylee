@@ -12,6 +12,8 @@ pub mod stand;
 pub const STATISTICS: &str = include_str!("made_up/statistics.json");
 /// `GET /manage/statistics/cards?days=30`.
 pub const CARD_USE: &str = include_str!("made_up/card_use.json");
+/// `GET /manage/cards/wanted`.
+pub const WANTED_CARDS: &str = include_str!("made_up/wanted_cards.json");
 /// `GET /manage/statistics/balance?days=30`.
 pub const BALANCE: &str = include_str!("made_up/balance.json");
 /// `GET /manage/statistics/people?days=30`.

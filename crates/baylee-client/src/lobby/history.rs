@@ -657,7 +657,7 @@ fn hover_of(state: &LobbyState, name: &str, print: &PrintChoice) -> HoverCard {
     {
         return super::preview::hover_of_entry(card, print);
     }
-    let card = baylee_cards::decks::by_name(name).and_then(baylee_cards::by_index);
+    let card = baylee_cards::decks::known_by_name(name).and_then(baylee_cards::known);
     let printing = print
         .scryfall_id
         .as_deref()
@@ -679,6 +679,7 @@ fn hover_of(state: &LobbyState, name: &str, print: &PrintChoice) -> HoverCard {
         back_url: None,
         finish: crate::buildui::treatment(print.finish_or_default()),
         index: card.map(|d| d.index.get()),
+        waiting: None,
     }
 }
 

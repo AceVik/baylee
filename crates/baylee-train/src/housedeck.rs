@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, bail};
-use baylee_cards::decks::{LoadedDeck, from_lines};
+use baylee_cards::decks::{LoadedDeck, measured_lines};
 use baylee_core::ids::CardIndex;
 
 use crate::working::{Refusal, Working};
@@ -91,7 +91,7 @@ impl HouseDeck {
             }
         }
         let deck =
-            from_lines(&name, &main, &side, &stored.commanders).map_err(anyhow::Error::msg)?;
+            measured_lines(&name, &main, &side, &stored.commanders).map_err(anyhow::Error::msg)?;
         Ok(Self {
             key: key.to_owned(),
             deck,

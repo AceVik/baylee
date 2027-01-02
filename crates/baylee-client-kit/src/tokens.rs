@@ -56,6 +56,13 @@ pub const SILVER: Color = Color::srgb(0.78, 0.82, 0.88);
 pub const BRONZE: Color = Color::srgb(0.84, 0.55, 0.33);
 /// Delete, and Leave while hosting.
 pub const DANGER: Color = palette::DANGER;
+/// The frame and sign on the picture of a card no game takes yet: redder than
+/// [`DANGER`], which is an ink for words on a dark ground.
+pub const MISSING: Color = Color::srgb(0.76, 0.16, 0.15);
+/// The band with the words over such a picture.
+pub const MISSING_GROUND: Color = Color::srgba(0.36, 0.05, 0.06, 0.93);
+/// What is written on either.
+pub const MISSING_INK: Color = Color::srgb(1.0, 0.93, 0.90);
 /// The primary face: aged brass, dark enough for light words (ink 8.1 : 1).
 /// The bright brass stays with [`GOLD`], the one gold face.
 pub const PRIMARY: Color = Color::srgb(0.34, 0.228, 0.088);

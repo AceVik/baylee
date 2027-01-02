@@ -148,10 +148,6 @@ NoArtForPrinting = no art for this printing
 # no rules text — this gateway has no card catalog
 NoRulesText = no rules text — this gateway has no card catalog
 
-# $coverage — this card will not play as printed
-# Arguments: coverage
-NotAsPrinted = { $coverage } — this card will not play as printed
-
 # + deck
 AddToDeck = + deck
 
@@ -191,8 +187,8 @@ CoverageGenerated = untested
 # partial
 CoveragePartial = partial
 
-# stub
-CoverageStub = stub
+# A search word's label (`is:stub`): a card with no script.
+CoverageStub = not written yet
 
 # Main $count
 # Arguments: count
@@ -233,13 +229,13 @@ ThinOnLands =
        *[other] { $count } lands in { $total } cards is thin for this curve.
     }
 
-# $count card is not fully implemented yet and will not play as printed,
-# and which they are: $names, the deck's own names for them.
+# How many of the deck's cards no game takes yet, and which: $names, by
+# the names the player reads.
 # Arguments: names, count
 ShakyCards =
     { $count ->
-        [one] { $count } card is not fully implemented yet and will not play as printed: { $names }.
-       *[other] { $count } cards are not fully implemented yet and will not play as printed: { $names }.
+        [one] { $count } card cannot be played yet: { $names }. The deck is kept, and no game takes it until the card is replaced.
+       *[other] { $count } cards cannot be played yet: { $names }. The deck is kept, and no game takes it until they are replaced.
     }
 
 # Caption over the small card beside a copy's preview.

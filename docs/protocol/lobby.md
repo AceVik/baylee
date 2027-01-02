@@ -23,11 +23,12 @@ is already yours, [reclaim it](seat-socket.md#reclaiming-a-chair).
 | `DELETE /account` `{}` | **leave for good.** `204`; `403` for a banned account |
 | `GET /me` | **who am I.** `{id, email, username, guest, display_name, tag, handle}` |
 | `GET /players/{handle}` | **who is that.** `{id, display_name, tag, handle}`, `400` without a `#`, `404` for nobody |
-| `GET /decks` | **decks.** `[{id, name, format, cards, sideboard, copies, side_copies, identity, commanders, leaders, signature, unplayable, updated_at, sleeve, playmat}]` |
+| `GET /decks` | **decks.** `[{id, name, format, cards, sideboard, copies, side_copies, identity, commanders, leaders, signature, unplayable, missing, updated_at, sleeve, playmat}]` |
 | `GET /decks/{id}` | **one deck.** `{id, kind, name, format, description, cards:[…], sideboard:[…], commanders:[…], version}` |
 | `POST /decks` `{name, cards:["N Card Name"], sideboard, commanders, format?, description?, summary?, sleeve?, playmat?}` | **save a deck.** `{deck_id}`; `403` for a sleeve or mat the caller did not upload |
 | `PUT /decks/{id}` — same body, and `versioned?` (default `true`) | **edit one.** `{archived}`: whether this save kept the state it replaced |
 | `DELETE /decks/{id}` | **throw one away.** `204` |
+| `PUT /cards/wanted` `{cards:[CardIndex]}` ([orders.md](orders.md#wanted-cards)) | **what the decks at Central wait for.** `204`; `403` for a guest |
 | `GET /decks/shared` | **what anybody may play.** `[{id, kind, name, format, description, cards, sideboard, commanders, version, copies, identity, leaders, signature, unplayable}]` |
 | `POST /decks/{id}/copy` | **take a copy.** `{deck_id}` |
 | `GET /decks/{id}/history` | **what it used to be.** `{version, updated_at, delta, card_count, past:[{version, cards, sideboard, commanders, summary, superseded_at, delta, card_count}]}` |
@@ -126,14 +127,29 @@ Tutor. A name is never split.
 `Lightning Bolt // Anything` is not a card and is refused like
 any other name nobody prints.
 
-**A refused card row distinguishes a misspelling from an unavailable
-card.** Look up the name in the compiled pool first. On a miss,
-`no_such_card` checks `baylee_cards_index::row_by_name`. A known card
-outside the pool gets `that card exists but this server cannot play it`.
-An unknown name gets `unknown card` or, for the commander field,
-`unknown commander`. The deck is refused in either case. See
+**A deck may hold any real card, playable or not** (from 0.6.1).
+`baylee_cards::decks::known_by_name` looks a name up in the compiled pool
+first and then among the cards this build cannot play. Only a name that is no
+such card refuses the deck: `that card exists but no deck here may hold it`
+for a real card that is left out on purpose (ante, a plane, a scheme), and
+`unknown card`, or `unknown commander` for the commander field, for a name
+nobody prints. See
 [the lookup](../../crates/baylee-gateway/src/routes/deck_lines.rs) and
 [the rules for names and two-faced cards](../cards/card-identity.md).
+
+**No game takes a deck with a card that cannot be played.** Every route that
+brings a deck to a room, a game, a duel, a tournament, a challenge or an AI
+chair reads it with `routes::tables::loaded_deck`, which answers `409`:
+
+```json
+{"error": "the deck “Old Friends” is not ready to play: 2 cards cannot be played yet: Chaos Orb and Shahrazad",
+ "unplayable": [{"index": 1234, "name": "Chaos Orb"}, {"index": 2345, "name": "Shahrazad"}]}
+```
+
+The sentence names up to eight cards and counts the rest; `unplayable` lists
+them all. An older client shows the sentence. The check is made each time from
+what this build can play, so a stored deck becomes playable with the update
+that brings its last card, and a deck saved by any client is held to it.
 
 ### Deck kinds and history
 
@@ -222,9 +238,12 @@ absence as empty.
 
 **And when it was saved, what of it will not play, and its picture (WG-3).**
 `updated_at` is the last save, in unix seconds (the list is ordered by it,
-newest first). `unplayable` counts the main deck's copies this build cannot
-play: a card the registry holds only as a stub, or one it does not know; the
-sideboard is not counted. `signature` is the picture of a deck **without**
+newest first). `unplayable` counts the deck's copies this build cannot play,
+sideboard and commanders included: a card with no script or only part of one,
+or a name it does not know. `missing` names the first of them by `CardIndex`,
+each once and at most eight, the commanders first, so a client can say which
+without reading the deck; it is left out when there are none, and by a gateway
+before 0.6.1. `signature` is the picture of a deck **without**
 commanders, shaped as a `leaders` entry: its most expensive non-land card by
 the front face's mana value, the first in the deck's order on a tie, in the
 printing its row names; `null` for a deck with commanders (its `leaders` are

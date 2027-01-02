@@ -67,6 +67,8 @@ pub(in crate::buildui) struct BarKey {
     hits: usize,
     lands: u32,
     average: Option<f64>,
+    /// The cards no game takes yet, and how many copies they are.
+    waiting: (u32, Vec<usize>),
 }
 
 pub(in crate::buildui) fn key(env: &Env) -> BarKey {
@@ -92,6 +94,7 @@ pub(in crate::buildui) fn key(env: &Env) -> BarKey {
         colours: deck.board_colours(),
         lands: deck.library_counts().lands,
         average: deck.statistics().average_mana,
+        waiting: (deck.counts().waiting, deck.waiting_slots()),
     }
 }
 
@@ -210,12 +213,13 @@ pub(in crate::buildui) fn toolbar(commands: &mut Commands, holder: Entity, env: 
         let batch = batch_line(commands, kit, model.selected);
         commands.entity(holder).add_child(batch);
     } else if !phone || !model.tray {
-        let status = summary(commands, kit, &model);
+        let status = summary(commands, env, &model);
         commands.entity(holder).add_child(status);
     }
 }
 
-fn summary(commands: &mut Commands, kit: Kit, model: &BarKey) -> Entity {
+fn summary(commands: &mut Commands, env: &Env, model: &BarKey) -> Entity {
+    let kit = env.kit;
     let lang = kit.lang();
     let size = kit.m.small;
     let o = &model.overview;
@@ -249,11 +253,9 @@ fn summary(commands: &mut Commands, kit: Kit, model: &BarKey) -> Entity {
         model.lands,
         Phrase::GroupLands.text(lang)
     );
-    let mut row = vec![
-        check,
-        cell(commands, kit, &data, size, tokens::INK, false),
-        spring(commands),
-    ];
+    let mut row = vec![check, cell(commands, kit, &data, size, tokens::INK, false)];
+    row.extend(legality::waiting_button(commands, env));
+    row.push(spring(commands));
     for (letter, (pips, lands)) in "WUBRG".chars().zip(model.colours) {
         if pips == 0 && lands == 0 {
             continue;

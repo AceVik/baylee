@@ -5,7 +5,7 @@
 **What this is.** The **normative** catalog and image routes.
 **For** deck builders, clients and gateway operators.
 
-**In short.** Use the pool for playable cards, the catalog for text
+**In short.** Use the pool for the cards a deck may hold, the catalog for text
 and a printing for a particular picture or translation.
 
 ## Printings (which art the client draws)
@@ -348,14 +348,32 @@ session is enough. The client fetches it once a session and forgets it at
 sign-out; offline play builds from its own registry and asks nobody.
 Each row carries the registry `index` (the rules identity a saved deck line
 resolves to), the printed characteristics, and `coverage`
-(`implemented` / `partial` / `unimplemented`) with the author's `note` — a
-builder that offered a stub as though it played would be lying. `name`,
+(`implemented` / `generated` / `partial` / `unimplemented`) with the author's
+`note`. The first two are played in full; the other two are in no game, and a
+builder that offered one as though it played would be lying. `name`,
 `type_line` and `oracle_text` come from the catalog when the gateway has one,
 in the language `lang` asks for, falling back field by field to English;
 `english_name` never does, because that is what a deck row is written with.
-`has_text` says whether rules text was available at all. The whole pool is a
-few hundred rows, so it is sent whole and filtered in the client; `total` and
-`pool_hash` are there for the day it is not.
+`has_text` says whether rules text was available at all. The pool is sent
+whole and filtered in the client; `total` counts its rows and `pool_hash`
+names the build's playable cards.
+
+**The pool holds every real card, not only the playable ones** (from 0.6.1).
+A card this build has no script for is a row like any other, with its type,
+cost, colours, text and picture from `crates/cards/data/unbuilt.tsv`
+(`baylee_cards::unbuilt`), and says `coverage: "unimplemented"`. To a client
+from before 0.6.1 that is a stub: it hides them from a search, and keeps them
+in a deck. `never` is added when the card will not come: `dexterity`,
+`subgame`, `unset` (a card from a set that is not for sanctioned play) or
+`digital` (never printed on paper). Cards played for ante are in no row
+anywhere. Left out are also cards no deck holds (planes, schemes, vanguards,
+conspiracies, attractions) and the rebalanced doubles `A-…` of a card.
+
+`keeps_unplayable: true` says that `POST /decks` takes a deck with such cards
+(`docs/play/deck-format.md` §"Cards nobody can play yet"). A gateway from
+before 0.6.1 does not say it and refuses the deck. A newer client then shows
+the missing cards from its own table, keeps them in the editor, and tells the
+player this server cannot store them, instead of losing them.
 
 A row whose card's printed mana abilities name some kind of mana carries
 `produces`, those kinds as `WUBRGC` letters in that order (WG-4,
@@ -434,5 +452,6 @@ Without a catalog it is **not** an error: the answer carries the one printing
 codegen recorded, in English, plain, and `from_catalog:false`. A picker that
 had to handle a `503` here would need a second code path for every gateway
 without a database; one that always gets at least one printing does not, and
-the deck row it writes is the same row either way. A card outside the registry
-is a `404` — the question was about something this build cannot play.
+the deck row it writes is the same row either way. A card this build cannot
+play answers like any other. A number that is no card a deck may hold is a
+`404`.

@@ -97,6 +97,20 @@ pub(super) async fn check(
         ..RankedCheck::default()
     };
     let facts = catalog_facts(state).await?;
+    // Asked first and answered whole: a deck is not registered with a card no
+    // game takes, and its player wants all of them and not the first.
+    let [cards, sideboard, commanders] = zones;
+    if let Ok(read) = baylee_cards::decks::read_lines("", cards, sideboard, commanders) {
+        let missing = read.unplayable();
+        if let Some(first) = missing.first() {
+            return Ok(RankedCheck {
+                incomplete: Some(first.get()),
+                reason: Some(baylee_cards::decks::unplayable_in_english(&missing)),
+                unplayable: missing.into_iter().map(CardIndex::get).collect(),
+                ..RankedCheck::default()
+            });
+        }
+    }
     let reg = match register(format, zones) {
         Ok(reg) => reg,
         Err((_, Json(body))) => return Ok(refused(body.error.into_owned())),
@@ -115,6 +129,7 @@ pub(super) async fn check(
             problems: report.problems,
             unknown: report.unchecked.cards,
             incomplete: baylee_cards::ranked::incomplete(&reg.deck).map(CardIndex::get),
+            unplayable: Vec::new(),
             reason: Some(body.error.into_owned()),
         });
     }

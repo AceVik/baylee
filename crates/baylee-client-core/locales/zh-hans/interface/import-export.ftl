@@ -54,7 +54,7 @@ ExportSaveFailed = 无法保存文件：{ $error }
 ImportKeys = Ctrl/Cmd+V 粘贴 · Enter 导入 · Esc 关闭
 ImportSearchKeys = Enter 选择第一张牌 · Esc 返回列表
 ImportAdded = 已添加到“{ $deck }”。行数：{ $count } · 卡牌：{ $copies }
-ImportLeftOut = 已省略，不在此 Gateway 牌池中：{ $count }
+ImportLeftOut = 未找到，已省略：{ $count }
 ImportDone = Deck 已导入
 ImportAnother = 导入另一个
 ImportRawText = 粘贴的文本
@@ -62,8 +62,8 @@ ImportRawTextTip = 显示原样粘贴的文本
 ImportDeckNameLabel = DECK 名称
 ImportShowAll = 全部 { $count }
 ImportShowUnknown = 未知 { $count }
-ImportShowStubs = 占位 { $count }
-ImportShowStubsTip = Baylee 尚无法按牌面使用的牌
+ImportShowStubs = 尚不可用 { $count }
+ImportShowStubsTip = 真实存在、但尚无对局接受的牌。它们会以红色标记留在 Deck 中，你可以随时替换。
 ImportSearchHint = 添加卡牌：名称、类别、文字…
 ImportReplaceHint = 搜索原本想要的牌…
 ImportReplacing = 正在替换“{ $name }”：选择原本想要的牌。
@@ -114,10 +114,6 @@ ImportAddingTo = 正在加入“{ $deck }”
 ImportPasteOver = 再次读取剪贴板；这会替换此列表。
 ImportClearTip = 清空对话框并重新开始。
 ExportKeys = ← → 格式 · Ctrl/Cmd+C 复制 · Ctrl/Cmd+S 保存 · Esc 关闭
-ImportNoneStubsShaky =
-    { $count ->
-       *[other] 没有占位牌。{ $count } 张牌尚未完全实现：{ $names }。
-    }
 ImportPublicFile = 直接从 { $site } 请求此公开文件。只下载文件。是否将文本发送给 AI 可另行选择。
 ImportFetch = 加载文件
 ImportUndoAssistant = 放弃 AI 读取

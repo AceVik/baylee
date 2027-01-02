@@ -83,10 +83,10 @@ pub(crate) fn ban_refusal(ban: &store::Ban) -> Refusal {
         text: Some(ban.reason.clone()),
         ..baylee_protocol::refusal::Refusal::new(baylee_protocol::refusal::BANNED)
     }));
-    body.ban = Some(BanBody {
+    body.ban = Some(Box::new(BanBody {
         reason: ban.reason.clone(),
         until,
-    });
+    }));
     (status, Json(body))
 }
 

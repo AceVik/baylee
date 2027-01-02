@@ -124,23 +124,6 @@ fn titled(
     column
 }
 
-/// A word in a colour, on one line: "placeholder", "partial".
-fn flag(commands: &mut Commands, kit: Kit, text: &str, ink: Color) -> Entity {
-    commands
-        .spawn((
-            Text::new(text),
-            tf_bold(kit.fonts, kit.m.small * 0.9),
-            TextColor(ink),
-            TextLayout::no_wrap(),
-            Node {
-                flex_shrink: 0.0,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id()
-}
-
 /// How many of a found card the list already holds, on the pool row's own
 /// gold pill.
 fn held_pill(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
@@ -307,10 +290,10 @@ fn known(
     );
     crate::lobby::preview::editions::track(commands, entity, thumb, slot, &chosen);
     let dot = pool::rarity_dot(commands, kit, deck.card_rarity(slot), lang);
-    let ink = if card.coverage.trustworthy() {
+    let ink = if card.plays() {
         tokens::INK
     } else {
-        tokens::MUTED
+        tokens::DANGER
     };
     let printing = print_mark(&chosen);
     let title = titled(
@@ -332,9 +315,7 @@ fn known(
         ));
         kids.push(warn);
     }
-    if let Some((said, ink)) = coverage_mark(card.coverage) {
-        kids.push(flag(commands, kit, said.text(lang), ink));
-    }
+    kids.extend(coverage_tag(commands, kit, card));
     if let Some(cost) =
         crate::manaui::spawn_cost_or_text(commands, kit.fonts, &card.mana_cost, m.small * 1.15)
     {
@@ -602,9 +583,7 @@ pub(crate) fn import_found(
     let dot = pool::rarity_dot(commands, kit, deck.card_rarity(slot_of_card), lang);
     let name = cell(commands, kit, &card.name, m.text, tokens::INK, true);
     let mut first = vec![dot, name];
-    if let Some((said, ink)) = coverage_mark(card.coverage) {
-        first.push(flag(commands, kit, said.text(lang), ink));
-    }
+    first.extend(coverage_tag(commands, kit, card));
     let first = line(commands, kit, &first);
     let second = cell(commands, kit, &subline(card), m.small, tokens::MUTED, false);
     commands.entity(info).add_children(&[first, second]);

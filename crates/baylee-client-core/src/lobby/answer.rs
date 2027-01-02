@@ -175,8 +175,13 @@ impl Lobby {
                 self.resume_candidates = listing.seats;
                 self.reclaim_a_seat().or_else(|| self.list())
             }
-            LobbyEvent::Pool { cards, has_text } => {
+            LobbyEvent::Pool {
+                cards,
+                has_text,
+                keeps_waiting,
+            } => {
                 self.builder.set_pool(cards, has_text);
+                self.builder.set_refuses_waiting(!keeps_waiting);
                 self.clear_status();
                 None
             }

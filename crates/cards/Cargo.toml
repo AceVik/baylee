@@ -26,7 +26,14 @@ baylee-cardtext.workspace = true
 serde.workspace = true
 sha2.workspace = true
 uuid.workspace = true
+# The cards without a definition travel packed (`build.rs`, `src/unbuilt.rs`).
+flate2.workspace = true
+
+[build-dependencies]
+flate2.workspace = true
 
 [dev-dependencies]
 # The tests look cards up, so they link the pool.
 baylee-cards-pool.workspace = true
+# Every card there is: none may be missing without a reason.
+baylee-cards-index.workspace = true

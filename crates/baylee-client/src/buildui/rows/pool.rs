@@ -264,22 +264,7 @@ pub(crate) fn pool_row_at(
             .id();
         top.extend([star, flag]);
     }
-    if let Some((said, ink)) = coverage_mark(card.coverage) {
-        let flag = commands
-            .spawn((
-                Text::new(said.text(lang)),
-                tf_bold(kit.fonts, m.small * 0.9),
-                TextColor(ink),
-                TextLayout::no_wrap(),
-                Node {
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        top.push(flag);
-    }
+    top.extend(coverage_tag(commands, kit, card));
     // Blocked on this gateway: the deck that holds it will not sit down
     // here (`docs/protocol/orders.md` §"Blocked cards"); the sheet says
     // why.
@@ -446,6 +431,9 @@ pub(crate) fn pool_compact_row(
         ..default()
     });
     let mut kids = vec![r_dot, name];
+    if let Some(why) = card.waiting() {
+        kids.push(waiting::tag(commands, kit, why, m.small * 0.9));
+    }
     if is_deck_fav || is_global_fav {
         let star = commands
             .spawn((

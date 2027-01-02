@@ -35,9 +35,11 @@ mod tables;
 mod token_pictures;
 mod tower_relics;
 mod transcode;
+mod unbuilt;
 mod update_key;
 mod validate;
 mod verify;
+mod wanted;
 
 use adopt::{adopt, adopt_stub_card, refresh_oracle, set_header_line};
 use batch::{
@@ -170,6 +172,8 @@ fn main() -> anyhow::Result<()> {
             None => codegen(&root, check, tables, registry, &scripts, &cache),
         },
         Cmd::Sets { check, cache } => sets::run(&root, &cache, check),
+        Cmd::Unbuilt { check, cache } => unbuilt::run(&root, &cache, check),
+        Cmd::Wanted { files } => wanted::run(&root, &files),
         Cmd::ScriptIndex { scripts, check } => refresh_script_index(&root, &scripts, check),
         Cmd::Ledger {
             corpus,

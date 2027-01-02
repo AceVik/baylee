@@ -13,7 +13,7 @@
 //! the read deck, in [`import`].
 
 mod import;
-pub(super) use import::import_dialog;
+pub(super) use import::{import_dialog, list_frame};
 
 #[allow(clippy::wildcard_imports)]
 use super::*;

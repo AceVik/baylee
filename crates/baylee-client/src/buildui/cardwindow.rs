@@ -196,6 +196,13 @@ pub(crate) fn window(
         ))
         .id();
 
+    // First of all: nothing else about the card matters as much.
+    if let Some(why) = card.waiting() {
+        let replaced = deck.limited().is_none() && deck.copies_everywhere(slot) > 0;
+        let said = waiting_panel(commands, kit, card, why, replaced.then_some(slot));
+        commands.entity(right).add_child(said);
+    }
+
     let oracle_box = oracle(commands, kit, card);
     commands.entity(right).add_child(oracle_box);
 
@@ -254,21 +261,10 @@ pub(crate) fn window(
         commands.entity(deck_box).add_child(fav_row);
     }
     commands.entity(right).add_child(deck_box);
-    if let Some((mark, ink)) = coverage_mark(card.coverage) {
-        let said = mark.text(lang);
-        let why = match &card.note {
-            Some(note) => format!("{said}: {note}"),
-            None => Phrase::NotAsPrinted.fill(lang, &[said]),
-        };
-        let coverage = commands
-            .spawn((
-                Text::new(why),
-                tf(kit.fonts, m.small),
-                TextColor(ink),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(right).add_child(coverage);
+    if card.plays()
+        && let Some(untested) = coverage_tag(commands, kit, card)
+    {
+        commands.entity(right).add_child(untested);
     }
     if let Some(block) = deck.blocked(card.index) {
         let said = commands
@@ -676,6 +672,7 @@ fn strip(commands: &mut Commands, env: &Env, picker: &Picker) -> Entity {
                 back_url: None,
                 finish: treatment(picker.finish()),
                 index: Some(picker_index(env, picker)),
+                waiting: None,
             },
         );
         commands.entity(thumb).insert((
@@ -1090,6 +1087,86 @@ fn wrap(commands: &mut Commands, kit: Kit, children: &[Entity]) -> Entity {
         .id();
     commands.entity(row).add_children(children);
     row
+}
+
+/// Why no game takes the card, in a red panel: the sign and its word, the
+/// reason, what the card's author noted is missing, and at the side the way to
+/// replace it in the deck that holds it.
+fn waiting_panel(
+    commands: &mut Commands,
+    kit: Kit,
+    card: &PoolCard,
+    why: baylee_client_core::deckbuilder::Waiting,
+    held: Option<usize>,
+) -> Entity {
+    let m = kit.m;
+    let lang = kit.lang();
+    let mut kids = vec![waiting::tag(commands, kit, why, m.text)];
+    let reason = why.phrase().text(lang).to_owned();
+    let soon = why.soon().map(|soon| soon.text(lang).to_owned());
+    let says_soon = soon.is_some();
+    for line in std::iter::once(reason).chain(card.note.clone()).chain(soon) {
+        kids.push(
+            commands
+                .spawn((
+                    Text::new(line),
+                    tf(kit.fonts, m.small),
+                    TextColor(tokens::INK),
+                    Pickable::IGNORE,
+                ))
+                .id(),
+        );
+    }
+    let words = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                flex_grow: 1.0,
+                flex_basis: px_fixed(0.0),
+                min_width: px_fixed(0.0),
+                row_gap: m.px(4.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&kids)
+        .id();
+    if says_soon {
+        commands.entity(words).insert(waiting::Soon);
+    }
+    let panel = commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                align_items: AlignItems::Center,
+                column_gap: m.px(12.0),
+                padding: UiRect::axes(m.px(12.0), m.px(9.0)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(waiting::GROUND),
+            BorderColor::all(tokens::MISSING),
+            Pickable::IGNORE,
+        ))
+        .add_child(words)
+        .id();
+    if let Some(slot) = held {
+        let replace = controls::button_compact_squared(
+            commands,
+            kit,
+            None,
+            Phrase::CardReplace.text(lang),
+            Weight::Secondary,
+            Live::Yes,
+            (
+                Press::Build(BuildPress::Replace(slot)),
+                crate::lobby::HoverHint(Phrase::CardReplaceTip.text(lang).to_owned()),
+            ),
+        );
+        commands.entity(panel).add_child(replace);
+    }
+    panel
 }
 
 #[cfg(test)]

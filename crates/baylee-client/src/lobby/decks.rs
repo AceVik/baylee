@@ -13,6 +13,7 @@ mod import;
 pub(super) mod migration;
 pub(super) mod organizer;
 mod preview;
+mod ready;
 mod undo;
 
 pub(super) use import::paste_or_drop;
@@ -20,6 +21,7 @@ pub(super) use import::{open_import, write_clipboard};
 pub(crate) use preview::rarity_dot_color;
 pub(in crate::lobby) use preview::spawn_preview_section_container;
 #[cfg(not(target_arch = "wasm32"))]
+pub(super) use ready::say_what_plays_now;
 pub(super) use undo::send_the_deletion;
 pub(super) use undo::{keep_the_edit, undo_clock};
 
@@ -124,6 +126,7 @@ impl LobbyState {
         let phrase = match self.undo?.kind {
             UndoKind::Delete => Phrase::ShellDeckDeleted,
             UndoKind::Restore => Phrase::HistoryRestored,
+            UndoKind::Replace => return self.build.replaced.as_ref().map(|(_, said)| said.clone()),
         };
         Some(phrase.text(self.lobby.lang()).to_string())
     }
@@ -136,6 +139,8 @@ pub(crate) enum UndoKind {
     Delete,
     /// A version restored from the history sheet (`Library::restored`).
     Restore,
+    /// A card no game takes, traded for another in the builder.
+    Replace,
 }
 
 /// How long an Undo is offered (§2.4: a toast's 6 s).
@@ -152,6 +157,8 @@ pub(crate) enum DecksPress {
     Sort(Sort),
     /// Open the builder on it.
     Edit(usize),
+    /// Open the builder on the replacement of its missing cards.
+    Repair(usize),
     /// A copy of it, kept on the shelf.
     Duplicate(usize),
     /// Its history, in a sheet.
@@ -325,6 +332,16 @@ impl DecksPress {
                 let request = state.lobby.edit_deck(index);
                 dispatch(state, mailbox, request);
             }
+            DecksPress::Repair(index) => {
+                DecksPress::Edit(index).handle(Cx {
+                    state,
+                    prefs,
+                    scrolled,
+                    mailbox,
+                    settings,
+                });
+                state.build.repair = true;
+            }
             DecksPress::Rename(index) => {
                 DecksPress::Edit(index).handle(Cx {
                     state,
@@ -372,6 +389,7 @@ impl DecksPress {
             }
             DecksPress::Undo => match state.undo.take().map(|u| u.kind) {
                 Some(UndoKind::Delete) => state.lobby.undo_delete(),
+                Some(UndoKind::Replace) => super::build_press::replace_undo(state, scrolled),
                 Some(UndoKind::Restore) => {
                     let request = state.lobby.undo_restore();
                     dispatch(state, mailbox, request);

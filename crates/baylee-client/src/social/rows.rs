@@ -665,7 +665,7 @@ fn content(
                 if let Some(social::Attachment::Deck { commanders, .. }) = &body.attachment {
                     for &card in commanders {
                         let id = baylee_core::ids::CardIndex::new(card);
-                        let Some(def) = baylee_cards::by_index(id) else {
+                        let Some(def) = baylee_cards::known(id) else {
                             continue;
                         };
                         let gap = if roomy { "\n" } else { "  " };

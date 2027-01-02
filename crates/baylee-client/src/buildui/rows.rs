@@ -20,9 +20,10 @@ pub(crate) use pool::{pool_compact_row, pool_grid_row, pool_row_at};
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct PoolRowAt(pub(crate) usize);
 
-/// A deck row's place in the drawn list, for the cursor's highlight.
-#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct DeckRowAt(pub(crate) usize);
+/// A deck row's place in the drawn list, for the cursor's highlight, and the
+/// ground it goes back to.
+#[derive(Component, Clone, Copy, PartialEq, Debug)]
+pub(crate) struct DeckRowAt(pub(crate) usize, pub(crate) Color);
 
 /// The count badge on a pool row: how many of this card the deck holds,
 /// kept by `virtual_rows::in_deck` without redrawing the row.
@@ -59,6 +60,16 @@ pub(super) fn add_limit(deck: &DeckBuilder, slot: usize) -> Option<Phrase> {
 pub(crate) const ROW_GROUND: Color = Color::srgba(1.0, 1.0, 1.0, 0.03);
 /// The ground a row is lit to under the pointer.
 pub(crate) const ROW_HOT: Color = Color::srgba(1.0, 1.0, 1.0, 0.08);
+
+/// The grounds of a deck's row, at rest and under the pointer: a red breath
+/// behind a card no game takes, so that the row is found down a long list.
+pub(super) fn row_ground(card: &PoolCard) -> (Color, Color) {
+    if card.plays() {
+        (ROW_GROUND, ROW_HOT)
+    } else {
+        (waiting::GROUND, waiting::GROUND_HOT)
+    }
+}
 
 /// A pool row's second line: type line · P/T · first keyword — never rules
 /// text (§7: the Huntmaster reads `Creature — Human Werewolf // Creature —

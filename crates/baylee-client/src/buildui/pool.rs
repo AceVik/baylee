@@ -469,15 +469,9 @@ fn chip_row(commands: &mut Commands, env: &Env) -> Entity {
             ),
         ));
     }
-    kids.push(controls::chip(
-        commands,
-        kit,
-        Phrase::PlayableOnly.text(lang),
-        deck.playable_only(),
-        None,
-        false,
-        (Press::Build(BuildPress::TogglePlayable), stop("playable")),
-    ));
+    if deck.limited().is_none() {
+        kids.push(offer_switch(commands, env));
+    }
     let group_label = Phrase::BuildGroupByType.text(lang);
     kids.push(controls::chip(
         commands,
@@ -1370,15 +1364,6 @@ fn filters_body_sections(commands: &mut Commands, env: &Env) -> Vec<Entity> {
             Press::Build(BuildPress::ToggleHideInSideboard),
         )
     });
-    let playable = controls::chip(
-        commands,
-        kit,
-        Phrase::PlayableOnly.text(lang),
-        deck.playable_only(),
-        None,
-        false,
-        Press::Build(BuildPress::TogglePlayable),
-    );
     let fav_deck = deck.limited().is_none().then(|| {
         controls::chip(
             commands,
@@ -1404,12 +1389,60 @@ fn filters_body_sections(commands: &mut Commands, env: &Env) -> Vec<Entity> {
     let shown: Vec<_> = [hide_deck]
         .into_iter()
         .chain(hide_side)
-        .chain([playable])
         .chain(fav_deck)
         .chain(fav_global)
         .collect();
     out.push(wrap(commands, &shown));
+    if deck.limited().is_none() {
+        let offers = Offer::ALL.map(|offer| {
+            controls::chip(
+                commands,
+                kit,
+                offer_words(offer).0.text(lang),
+                deck.offer() == offer,
+                None,
+                false,
+                Press::Build(BuildPress::SetOffer(offer)),
+            )
+        });
+        out.push(wrap(commands, &offers));
+    }
     out
+}
+
+/// An offer's name on a chip, and the sentence its icon explains itself with.
+const fn offer_words(offer: Offer) -> (Phrase, Phrase) {
+    match offer {
+        Offer::Playable => (Phrase::PlayableOnly, Phrase::PlayableOnly),
+        Offer::All => (Phrase::OfferAll, Phrase::OfferAllTip),
+        Offer::Missing => (Phrase::OfferMissing, Phrase::OfferMissing),
+    }
+}
+
+/// Which cards the list offers: the playable ones, all, or the ones no game
+/// takes yet.
+fn offer_switch(commands: &mut Commands, env: &Env) -> Entity {
+    let lang = env.lang();
+    let tip = |offer| offer_words(offer).1.text(lang);
+    controls::segmented_icons(
+        commands,
+        env.kit,
+        &[
+            (mark::CHECK, tip(Offer::Playable)),
+            (crate::hud::glyph::LIBRARY, tip(Offer::All)),
+            (crate::hud::glyph::HOURGLASS, tip(Offer::Missing)),
+        ],
+        Offer::ALL
+            .iter()
+            .position(|offer| *offer == env.deck().offer())
+            .unwrap_or(1),
+        |i| {
+            (
+                Press::Build(BuildPress::SetOffer(Offer::ALL[i])),
+                Stop::item(BUILDER, "offer", u8::try_from(i).unwrap_or(0)),
+            )
+        },
+    )
 }
 
 /// The rail's sections: colour (on compact), shared sections, and Clear.

@@ -1,0 +1,338 @@
+{
+  "at": "2026-12-24T18:32:04Z",
+  "stored": {
+    "decks": 412,
+    "accounts": 96
+  },
+  "waiting": {
+    "decks": 121,
+    "accounts": 83
+  },
+  "central": 58,
+  "cards": [
+    {
+      "card": 15235,
+      "name": "Ob Nixilis Reignited",
+      "set": "bfz",
+      "oracle_id": "65481ae1-54b2-44d2-91e1-20cd486386da",
+      "coverage": "unimplemented",
+      "never": null,
+      "decks": 23,
+      "accounts": 33,
+      "central": 17,
+      "formats": [
+        {
+          "format": "commander",
+          "decks": 14,
+          "accounts": 11
+        },
+        {
+          "format": "modern",
+          "decks": 6,
+          "accounts": 5
+        },
+        {
+          "format": "vintage",
+          "decks": 3,
+          "accounts": 3
+        }
+      ]
+    },
+    {
+      "card": 13445,
+      "name": "Polukranos, World Eater",
+      "set": "ddl",
+      "oracle_id": "ecbf5560-853a-43a9-bf70-ac8d403b0ce8",
+      "coverage": "unimplemented",
+      "never": null,
+      "decks": 19,
+      "accounts": 28,
+      "central": 15,
+      "formats": [
+        {
+          "format": "commander",
+          "decks": 16,
+          "accounts": 13
+        },
+        {
+          "format": "highlander",
+          "decks": 3,
+          "accounts": 2
+        }
+      ]
+    },
+    {
+      "card": 14925,
+      "name": "Kytheon, Hero of Akros // Gideon, Battle-Forged",
+      "set": "ps15",
+      "oracle_id": "e49d745c-5130-4b54-bcbb-643b08528456",
+      "coverage": "unimplemented",
+      "never": null,
+      "decks": 16,
+      "accounts": 23,
+      "central": 11,
+      "formats": [
+        {
+          "format": "modern",
+          "decks": 9,
+          "accounts": 8
+        },
+        {
+          "format": "commander",
+          "decks": 7,
+          "accounts": 6
+        }
+      ]
+    },
+    {
+      "card": 7719,
+      "name": "Dimir Doppelganger",
+      "set": "rav",
+      "oracle_id": "1916f120-4418-404a-aed5-b95ebf60d3a3",
+      "coverage": "partial",
+      "never": null,
+      "decks": 12,
+      "accounts": 20,
+      "central": 10,
+      "formats": [
+        {
+          "format": "commander",
+          "decks": 12,
+          "accounts": 11
+        }
+      ]
+    },
+    {
+      "card": 20985,
+      "name": "Pyre of Heroes",
+      "set": "khm",
+      "oracle_id": "691ba449-40e1-4976-8dab-9b1741ea37b8",
+      "coverage": "unimplemented",
+      "never": null,
+      "decks": 14,
+      "accounts": 19,
+      "central": 9,
+      "formats": [
+        {
+          "format": "commander",
+          "decks": 14,
+          "accounts": 10
+        }
+      ]
+    },
+    {
+      "card": 21831,
+      "name": "Hellish Rebuke",
+      "set": "afc",
+      "oracle_id": "5d307515-6ea1-4b1f-8e4b-49bfebfbdfcc",
+      "coverage": "unimplemented",
+      "never": null,
+      "decks": 9,
+      "accounts": 16,
+      "central": 8,
+      "formats": [
+        {
+          "format": "commander",
+          "decks": 7,
+          "accounts": 7
+        },
+        {
+          "format": "vintage",
+          "decks": 2,
+          "accounts": 2
+        }
+      ]
+    },
+    {
+      "card": 9571,
+      "name": "Painter's Servant",
+      "set": "shm",
+      "oracle_id": "baf93873-35e6-4bf2-bdcc-78a5206422fb",
+      "coverage": "unimplemented",
+      "never": null,
+      "decks": 10,
+      "accounts": 14,
+      "central": 7,
+      "formats": [
+        {
+          "format": "vintage",
+          "decks": 7,
+          "accounts": 5
+        },
+        {
+          "format": "commander",
+          "decks": 3,
+          "accounts": 3
+        }
+      ]
+    },
+    {
+      "card": 11471,
+      "name": "Tunnel Ignus",
+      "set": "som",
+      "oracle_id": "41353001-eba4-45b5-8dd2-09d49b63b6b1",
+      "coverage": "unimplemented",
+      "never": null,
+      "decks": 8,
+      "accounts": 14,
+      "central": 7,
+      "formats": [
+        {
+          "format": "modern",
+          "decks": 8,
+          "accounts": 7
+        }
+      ]
+    },
+    {
+      "card": 9022,
+      "name": "Chandra Nalaar",
+      "set": "lrw",
+      "oracle_id": "f4da7a43-e9d5-47ea-b2f0-3cf55a156f4a",
+      "coverage": "unimplemented",
+      "never": null,
+      "decks": 7,
+      "accounts": 12,
+      "central": 6,
+      "formats": [
+        {
+          "format": "modern",
+          "decks": 4,
+          "accounts": 4
+        },
+        {
+          "format": "commander",
+          "decks": 3,
+          "accounts": 3
+        }
+      ]
+    },
+    {
+      "card": 31,
+      "name": "Chaos Orb",
+      "set": "lea",
+      "oracle_id": "edb455f4-8dc9-4b7c-b25c-cb51b7dfbb41",
+      "coverage": "unimplemented",
+      "never": "dexterity",
+      "decks": 8,
+      "accounts": 10,
+      "central": 5,
+      "formats": [
+        {
+          "format": "freeform",
+          "decks": 8,
+          "accounts": 6
+        }
+      ]
+    },
+    {
+      "card": 21065,
+      "name": "Toralf, God of Fury // Toralf's Hammer",
+      "set": "khm",
+      "oracle_id": "fffcb71f-e802-436e-917d-eaa6607ab74f",
+      "coverage": "unimplemented",
+      "never": null,
+      "decks": 6,
+      "accounts": 9,
+      "central": 4,
+      "formats": [
+        {
+          "format": "commander",
+          "decks": 6,
+          "accounts": 5
+        }
+      ]
+    },
+    {
+      "card": 10436,
+      "name": "Master of the Wild Hunt",
+      "set": "m10",
+      "oracle_id": "dd25cab9-15cc-40f5-9b68-8f345dd7e952",
+      "coverage": "unimplemented",
+      "never": null,
+      "decks": 4,
+      "accounts": 7,
+      "central": 4,
+      "formats": [
+        {
+          "format": "commander",
+          "decks": 4,
+          "accounts": 4
+        }
+      ]
+    },
+    {
+      "card": 21475,
+      "name": "Glimpse of Tomorrow",
+      "set": "pmh2",
+      "oracle_id": "12778951-7b11-400b-98ed-06434d7ecc11",
+      "coverage": "partial",
+      "never": null,
+      "decks": 5,
+      "accounts": 5,
+      "central": 2,
+      "formats": [
+        {
+          "format": "modern",
+          "decks": 5,
+          "accounts": 3
+        }
+      ]
+    },
+    {
+      "card": 360,
+      "name": "Shahrazad",
+      "set": "arn",
+      "oracle_id": "fc04f621-338b-4d4c-bf57-5e5a00d990f0",
+      "coverage": "unimplemented",
+      "never": "subgame",
+      "decks": 3,
+      "accounts": 5,
+      "central": 2,
+      "formats": [
+        {
+          "format": "freeform",
+          "decks": 3,
+          "accounts": 3
+        }
+      ]
+    },
+    {
+      "card": 18848,
+      "name": "Ugin, the Ineffable",
+      "set": "pwar",
+      "oracle_id": "18bdc181-9592-4147-81fb-7f83ce137f70",
+      "coverage": "unimplemented",
+      "never": null,
+      "decks": 2,
+      "accounts": 2,
+      "central": 0,
+      "formats": [
+        {
+          "format": "commander",
+          "decks": 2,
+          "accounts": 2
+        }
+      ]
+    },
+    {
+      "card": 6862,
+      "name": "Doubling Cube",
+      "set": "5dn",
+      "oracle_id": "9afd8f12-0796-4500-aaa3-10b4a46ef6ec",
+      "coverage": "unimplemented",
+      "never": null,
+      "decks": 1,
+      "accounts": 2,
+      "central": 1,
+      "formats": [
+        {
+          "format": "commander",
+          "decks": 1,
+          "accounts": 1
+        }
+      ]
+    }
+  ],
+  "total": 16
+}

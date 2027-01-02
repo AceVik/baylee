@@ -42,14 +42,11 @@ a deck row looks like a lobby row without a second copy of either.
 
 Two things decide its shape.
 
-**The pool is what this build can play.** It is `GET /pool` — the compiled
-card registry, not the 118k-printing catalog — because a builder offering
-catalog cards would be offering cards the engine cannot put on a table. Every
-row carries its `Coverage`, and "playable only" is on by default: it hides the
-stubs — cards the registry knows and the engine does nothing with. Partial
-cards stay, because they do play, and are marked *partial* with their author's
-note in the card panel; turning the switch off brings the stubs back, marked
-*stub*, which is a different thing from pretending they are fine. The whole
+**The pool is every real card, and says which ones play.** It is `GET /pool`,
+the card ledger without the nine ante cards, and not the 118k-printing catalog:
+one row a card. Most of them a game takes; the rest are found, kept in a deck
+and looked at like any other, and wear a red sign
+([below](#cards-nobody-can-play-yet)). The whole
 pool arrives once per session, asked with it, and is forgotten at sign-out
 (`DeckBuilder::forget_pool`, #270), since `/pool` answers a session and the
 next one may be at another gateway. Every
@@ -104,18 +101,45 @@ deck picker the badge; a room's deck choices show such a deck off with the
 same sentence; the first-run mini tiles pass blocked house decks over. Nothing in the client refuses it: the gateway does,
 and a local game is not affected.
 
-It was on by default in three comments and in `DeckBuilder::new`, and **off
-in the client**, which is issue #63. `new` is called by nothing outside the
-tests: `Lobby` derives `Default` and is the only thing that ever holds a
-builder, so the flag shipped `false` and the builder offered every stub. The
-flag is stored inverted now — `show_unplayable`, whose `Default` *is* the
-intention — so the derive cannot disagree with a constructor again, and the
-test that holds it asks a fresh `Lobby` rather than a `DeckBuilder` built by
-hand. Asking the hand-built one is what let the whole file be green about a
-configuration the client never had, and one existing test had quietly come to
-depend on the wrong default: `PoolCard::default()` is a stub, so a test about
-finding a card by its German name was only finding it because stubs were
-shown.
+## Cards nobody can play yet
+
+About one real card in seven has no definition yet, or one that says less than
+is printed. A player who imports a list should lose none of it, so these cards
+are in the pool, in decks and in every picture of a deck
+(`docs/play/deck-format.md` §"Cards nobody can play yet"); only a game refuses
+them. What the client does with them:
+
+- **The mark** is one thing everywhere (`baylee_client_kit::waiting`): a red edge,
+  a red corner sign with an hourglass, and from 104 px of width on the words
+  "Not playable yet". A card that stays out for good (dexterity, a subgame, an
+  un-set, online only) says "Will not come" instead. Colour, shape and word all
+  say it, so none of the three has to be seen. Every picture drawn from a
+  `HoverCard` gets it from `HoverCard::waiting`, so a new list of cards needs
+  nothing of its own; the large preview says why in a sentence.
+- **Finding.** Playable cards stand first under every order. A switch over the
+  pool shows all of them, only what plays, or only what is missing
+  (`deckbuilder::Offer`), and a chip names whichever of the two narrows the list.
+  A table that asks for a card's name is lent only cards the engine knows, and so
+  are a room's starting cards.
+- **The deck says it once**, at its foot: "3 cards cannot be played yet", with a
+  press that lists only those and one that opens the replacement. The deck board
+  and the phone's rail have one red button for both, and the deck's page in the
+  book leads to the replacement beside "Edit". Counts, curve, colours and covers
+  take such cards as any other.
+- **Nothing takes the deck to a game.** `DeckSummary::ready` is asked wherever a
+  deck is chosen, `shelf::not_ready` says why, and pressing Play all the same asks
+  one question that names and shows the cards, with the way to the replacement in
+  it. The gateway refuses it at every door whatever a client does (`409` with
+  `unplayable`), and the client says that refusal in its own words.
+- **Replacing** (`deckbuilder::replace`, `buildui/replace.rs`) puts the card on the
+  left and what could stand in for it on the right: cards of the same type, cost
+  and colours whose words are close, legal in the deck's format, each with the
+  reason it is offered. Typing searches all cards that play. One press swaps every
+  copy in every zone, the next missing card comes up, and undo takes the swap back.
+- **By itself.** Whether a card plays is never stored. A deck that waited for a
+  card plays as soon as the gateway knows it, and says so once.
+- **An older gateway** has no `keeps_unplayable` in `GET /pool`. The client then
+  names the cards that stop the save, because that gateway would refuse them.
 
 ## Finding a card
 
@@ -133,11 +157,11 @@ before the line was built: three of the four map cleanly (`id<=wu`, `t:x`,
 `mv:3 -t:land`, and a chip that writes two terms is no longer one chip when
 it is cleared.
 
-Two details are load-bearing. The line names `playable_only` although
-`DeckBuilder::filtered` leaves it out, and the two are right about different
-questions — `filtered` answers "is there anything for Clear to clear", which
-a standing preference is not, while this answers "is something hiding cards",
-where that switch is the largest of the four. And the model says *what*
+Two details are load-bearing. The line names the switch over the pool
+(`Offer`) where it hides cards although `DeckBuilder::filtered` leaves it out, and
+the two are right about different questions — `filtered` answers "is there anything
+for Clear to clear", which a standing preference is not, while this answers "is
+something hiding cards", where that switch is the largest of the four. And the model says *what*
 filters while `buildui` says what it is called, because a colour's and a
 type's word live in `buildui`'s own tables and the type's key stays English on
 purpose: it is matched against a printed type line. It matters most where it

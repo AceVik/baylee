@@ -66,6 +66,7 @@ mod m20270101_000052_audit_states;
 mod m20270101_000053_range;
 mod m20270101_000054_friend_watch;
 mod m20270101_000055_replay_links;
+mod m20270102_000056_wanted_cards;
 
 /// The migrator the gateway runs on connect.
 pub struct Migrator;
@@ -167,6 +168,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20270101_000053_range::Migration),
             Box::new(m20270101_000054_friend_watch::Migration),
             Box::new(m20270101_000055_replay_links::Migration),
+            Box::new(m20270102_000056_wanted_cards::Migration),
         ]
     }
 }

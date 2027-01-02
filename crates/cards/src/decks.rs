@@ -74,7 +74,7 @@ impl DeckCard {
 /// The registry's own printing of a card: what a deck that named none gets.
 #[must_use]
 pub fn reference_print(card: CardIndex) -> PrintInfo {
-    let id = by_index(card).map_or_else(uuid::Uuid::nil, |def| {
+    let id = crate::known(card).map_or_else(uuid::Uuid::nil, |def| {
         uuid::Uuid::parse_str(def.scryfall_id).unwrap_or_default()
     });
     PrintInfo {
@@ -97,6 +97,52 @@ pub struct LoadedDeck {
     pub sideboard: Vec<DeckCard>,
     /// Commander card(s).
     pub commanders: Vec<DeckCard>,
+}
+
+impl LoadedDeck {
+    /// Every copy of the deck: library, sideboard and command zone.
+    pub fn cards(&self) -> impl Iterator<Item = &DeckCard> {
+        self.main
+            .iter()
+            .chain(&self.sideboard)
+            .chain(&self.commanders)
+    }
+
+    /// The cards of the deck no game may hold, each once.
+    #[must_use]
+    pub fn unplayable(&self) -> Vec<CardIndex> {
+        unplayable(self.cards().map(|card| card.index))
+    }
+}
+
+/// How many cards [`unplayable_in_english`] names before it only counts them.
+const NAMED: usize = 8;
+
+/// Why a deck with these cards is turned away, in one English line that names
+/// them: for a refusal's `error` and for a program that reads nothing else.
+#[must_use]
+pub fn unplayable_in_english(cards: &[CardIndex]) -> String {
+    let mut names: Vec<String> = cards
+        .iter()
+        .take(NAMED)
+        .map(|card| {
+            crate::known(*card)
+                .map_or_else(|| format!("card #{}", card.get()), |def| def.name().into())
+        })
+        .collect();
+    if let Some(more) = cards.len().checked_sub(NAMED).filter(|more| *more > 0) {
+        names.push(format!("{more} more"));
+    }
+    let named = match names.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        Some((only, _)) => only.clone(),
+        None => String::new(),
+    };
+    let count = match cards.len() {
+        1 => "1 card".to_owned(),
+        n => format!("{n} cards"),
+    };
+    format!("{count} cannot be played yet: {named}")
 }
 
 /// Resolves a card name to its registry index, in constant time.
@@ -163,6 +209,31 @@ pub fn by_name(name: &str) -> Option<CardIndex> {
     (spelling == name).then_some(index)
 }
 
+/// [`by_name`] over every real card, the ones this build cannot play
+/// included ([`crate::unbuilt`]): what a deck line, a search or an import
+/// means by a name. A playable card answers first; a card played for ante is
+/// no card here.
+///
+/// A deck read this way may hold cards no game may hold. Whoever seats it asks
+/// [`unplayable`].
+#[must_use]
+pub fn known_by_name(name: &str) -> Option<CardIndex> {
+    by_name(name).or_else(|| crate::unbuilt::by_name(name).map(|card| card.def.index))
+}
+
+/// The cards among these that no game may hold ([`crate::plays`]), each once,
+/// in the order they come.
+#[must_use]
+pub fn unplayable(cards: impl IntoIterator<Item = CardIndex>) -> Vec<CardIndex> {
+    let mut out: Vec<CardIndex> = Vec::new();
+    for card in cards {
+        if !out.contains(&card) && !crate::plays(card) {
+            out.push(card);
+        }
+    }
+    out
+}
+
 /// Scryfall's whole spelling of a card, when it differs from what this pool
 /// calls it.
 ///
@@ -179,6 +250,10 @@ pub fn whole_name(index: CardIndex) -> Option<&'static str> {
         .iter()
         .find(|(_, at)| *at == index)
         .map(|(name, _)| *name)
+        .or_else(|| {
+            let card = crate::unbuilt::by_index(index)?;
+            (card.name != card.def.name()).then_some(card.name)
+        })
 }
 
 /// Loads a named deck from the acceptance text.
@@ -227,9 +302,34 @@ pub fn load_acceptance(text: &str, deck_name: &str) -> Result<LoadedDeck, String
 /// types is a limit that will one day differ. Offline there is no other
 /// party — and the engine still refuses a preset it cannot play.
 ///
+/// It is a deck to **play**: one with a card no game may hold ([`unplayable`])
+/// is refused here with every such card named. [`read_lines`] reads it all the
+/// same, for whoever shows or checks it.
+///
+/// # Errors
+/// Returns the first malformed row or unresolvable card name, or the cards
+/// this build cannot play.
+pub fn from_lines(
+    name: &str,
+    cards: &[String],
+    sideboard: &[String],
+    commanders: &[String],
+) -> Result<LoadedDeck, String> {
+    let deck = read_lines(name, cards, sideboard, commanders)?;
+    let missing = deck.unplayable();
+    if missing.is_empty() {
+        Ok(deck)
+    } else {
+        Err(unplayable_in_english(&missing))
+    }
+}
+
+/// [`from_lines`] for a deck that is only looked at: cards this build cannot
+/// play are in it like any other.
+///
 /// # Errors
 /// Returns the first malformed row or unresolvable card name.
-pub fn from_lines(
+pub fn read_lines(
     name: &str,
     cards: &[String],
     sideboard: &[String],
@@ -240,7 +340,8 @@ pub fn from_lines(
         for line in lines {
             let row = baylee_core::deckrow::parse(line)
                 .map_err(|_| format!("malformed card line: {line}"))?;
-            let index = by_name(&row.name).ok_or_else(|| format!("unknown card: {}", row.name))?;
+            let index =
+                known_by_name(&row.name).ok_or_else(|| format!("unknown card: {}", row.name))?;
             crate::print_rules::validate_choices(index, row.print.choices)?;
             if row
                 .print
@@ -263,7 +364,7 @@ pub fn from_lines(
     // named two of them loses both from the library and neither twice.
     let commanders: Vec<DeckCard> = commanders
         .iter()
-        .filter_map(|name| by_name(name))
+        .filter_map(|name| known_by_name(name))
         .map(|index| match main.iter().position(|c| c.index == index) {
             Some(at) => main.remove(at),
             None => DeckCard::plain(index),
@@ -297,6 +398,10 @@ pub fn from_lines(
 /// header, one `baylee_core::deckrow` row per line, then optional `[sideboard]`
 /// rows and `[commander]` lines, where a commander is a bare card name. `#`
 /// starts a comment.
+///
+/// These are the lists the trainer, the benchmarks and the engine's tests were
+/// measured with, so a card with no script yet stays in them and does nothing,
+/// as it always did. A player's table asks [`LoadedDeck::unplayable`] first.
 ///
 /// # Errors
 /// When the text has no header, an unknown section, a card row before the
@@ -340,7 +445,28 @@ pub fn house_deck(text: &str) -> Result<LoadedDeck, String> {
         }
     }
     let name = name.ok_or("no [deck:Name] header")?;
-    from_lines(&name, &main, &side, &commanders)
+    measured_lines(&name, &main, &side, &commanders)
+}
+
+/// [`from_lines`] for a program that plays the same list again and again, not
+/// for a player's table: a card the engine has without a script is in it and
+/// does nothing. One the engine does not have at all is refused.
+///
+/// # Errors
+/// Returns the first malformed row, unresolvable card name or card the engine
+/// does not have.
+pub fn measured_lines(
+    name: &str,
+    cards: &[String],
+    sideboard: &[String],
+    commanders: &[String],
+) -> Result<LoadedDeck, String> {
+    let deck = read_lines(name, cards, sideboard, commanders)?;
+    if let Some(card) = deck.cards().find(|card| by_index(card.index).is_none()) {
+        let card = crate::known(card.index).map_or("?", CardDef::name);
+        return Err(format!("unknown card: {card}"));
+    }
+    Ok(deck)
 }
 
 /// Every deck the acceptance text names, in the order it names them.
@@ -521,11 +647,12 @@ pub fn may_lead_together(a: &Leader, b: &Leader) -> bool {
 
 /// [`Leader`] read off a card in the registry.
 ///
-/// `None` for an index this build does not have, which a caller turns into
-/// "unknown card" rather than into "not a legal pair".
+/// `None` for an index that is no card here, which a caller turns into
+/// "unknown card" rather than into "not a legal pair". A card this build
+/// cannot play still leads the deck it is in.
 #[must_use]
 pub fn leader_of(index: CardIndex) -> Option<Leader> {
-    crate::by_index(index).map(leader_from)
+    crate::known(index).map(leader_from)
 }
 
 fn leader_from(def: &CardDef) -> Leader {

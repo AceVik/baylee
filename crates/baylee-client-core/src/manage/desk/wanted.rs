@@ -18,7 +18,7 @@ use crate::manage::central::{Answer, Id, ReportState, Seated};
 use crate::manage::{
     Live, Metrics, Overview, ai_results, balance, card_use, cards, connections, database, games,
     log, machine, modes, notices, ordered, play_times, players, server, settings, statistics,
-    tables, today,
+    tables, today, wanted_cards,
 };
 
 const DAY: i64 = 86_400;
@@ -249,6 +249,7 @@ impl Wanted {
             Self::Gateway(
                 Question::Statistics { .. }
                     | Question::CardUse { .. }
+                    | Question::WantedCards { .. }
                     | Question::Balance { .. }
                     | Question::People { .. }
                     | Question::Connections { .. }
@@ -337,6 +338,8 @@ pub enum Answered {
     Statistics(Box<statistics::Statistics>),
     /// [`Question::CardUse`].
     CardUse(Box<card_use::CardUse>),
+    /// [`Question::WantedCards`].
+    WantedCards(Box<wanted_cards::WantedCards>),
     /// [`Question::Balance`].
     Balance(Box<balance::Balance>),
     /// [`Question::People`].
@@ -400,6 +403,7 @@ impl Question {
         Some(match self {
             Self::Statistics { .. } => Answered::Statistics(read(answer)?),
             Self::CardUse { .. } => Answered::CardUse(read(answer)?),
+            Self::WantedCards { .. } => Answered::WantedCards(read(answer)?),
             Self::Balance { .. } => Answered::Balance(read(answer)?),
             Self::People { .. } => Answered::People(read(answer)?),
             Self::Connections { .. } => Answered::Connections(read(answer)?),

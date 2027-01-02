@@ -84,6 +84,7 @@ mod terms;
 mod termsadmin;
 mod texts;
 mod tower;
+mod unplayable;
 mod world;
 mod wsticket;
 
@@ -418,6 +419,7 @@ fn spawn_cleanup(state: Shared) {
                 Err(e) => tracing::warn!("{e:#}"),
             }
             social::sweep::sweep(&state).await;
+            routes::wanted::sweep(&state).await;
         }
     });
 }
@@ -480,7 +482,7 @@ struct ErrorBody {
     /// The ban an account is refused with (beta.8): only on a `403` from a
     /// Central sign-in or a session of a banned account (`moderation.rs`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    ban: Option<moderation::BanBody>,
+    ban: Option<Box<moderation::BanBody>>,
     /// Whose terms of use the account has to accept first (`gateway`, the only
     /// ones a gateway enforces): only on the `403` of a session that has not (`terms_admit`).
     /// @openapi enum: [gateway]
@@ -495,6 +497,10 @@ struct ErrorBody {
     /// that has a stable reason.
     #[serde(skip_serializing_if = "Option::is_none")]
     refusal: Option<Box<WireRefusal>>,
+    /// The cards a deck was turned away for because this gateway cannot play
+    /// them, each once: only on a route that seats a deck (`unplayable.rs`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    unplayable: Vec<unplayable::Unplayable>,
 }
 
 fn err(status: StatusCode, message: &'static str) -> (StatusCode, Json<ErrorBody>) {
@@ -509,6 +515,7 @@ fn err(status: StatusCode, message: &'static str) -> (StatusCode, Json<ErrorBody
             // One constant each, whichever route met it.
             refusal: admission::code(message)
                 .map(|code| Box::new(baylee_protocol::refusal::Refusal::new(code))),
+            unplayable: Vec::new(),
         }),
     )
 }
@@ -526,6 +533,7 @@ fn err_saying(status: StatusCode, message: String) -> (StatusCode, Json<ErrorBod
             terms_required: None,
             refused: None,
             refusal: None,
+            unplayable: Vec::new(),
         }),
     )
 }

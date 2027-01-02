@@ -3,7 +3,7 @@
 
 use super::super::Lead;
 use super::{
-    At, Deck, DecksPress, FADED, Hand, INK, Pen, Point, RED, STAR, Shown, WARNING, back, colours,
+    At, Deck, DecksPress, FADED, Hand, INK, Pen, Point, RED, STAR, Shown, back, colours,
     colours_width, press, results, spoken, tall,
 };
 use crate::hud::glyph::{ARTIST, EYE, PLUS};
@@ -92,7 +92,7 @@ impl Cast {
         // stands on the deck's own page as well.
         let wide = |said: &String| long(pen, said, under - 1.0);
         let first_word = shown.notices.first().unwrap_or(&deck.format);
-        let sign = shown.notices.first().map_or(0.0, |_| warning(pen, under));
+        let sign = shown.notices.first().map_or(0.0, |_| sign_room(pen, under));
         let wants = sign + long(pen, first_word, under) + pen.px(GAP) + credit(pen, deck);
         let results = results(deck, pen)
             .filter(|_| !(house || narrow && elo.is_some()))
@@ -232,15 +232,25 @@ fn matter(
     let size = pen.size(cast.under) * 0.82;
     // What is wrong with it says so in words and with a sign, not by red ink
     // alone.
-    let before = notice.map_or(0.0, |_| warning(pen, cast.under));
+    let before = notice.map_or(0.0, |_| sign_room(pen, cast.under));
     let artist = deck.art.as_ref().map_or("", |art| art.artist.trim());
     let (brush, needs, gap) = (brush(pen), credit(pen, deck), pen.px(GAP));
-    let said = notice.cloned().unwrap_or_else(|| {
+    let free = cast.below - gap;
+    // What keeps a deck from being played goes before the artist's whole name.
+    let part = if notice.is_some() { 0.64 } else { 0.5 };
+    let room = (free - needs).max(free * part);
+    let notice = notice.map(|whole| {
+        if shown.waits == 0 || before + long(pen, whole, cast.under) <= room {
+            return whole.clone();
+        }
+        // A narrow row says it in fewer words rather than in half a sentence.
+        Phrase::DeckWaitingShort.fill_count(pen.lang, shown.waits, &[])
+    });
+    let wrong = notice.is_some();
+    let said = notice.unwrap_or_else(|| {
         let next = look.next.then(|| Phrase::BookPlaysNext.text(pen.lang));
         let parts = [Some(deck.format.as_str()), shown.led_by.as_deref(), next];
         let parts = parts.into_iter().flatten().filter(|part| !part.is_empty());
-        let free = cast.below - gap;
-        let room = (free - needs).max(free * 0.5);
         as_much(parts, room, |said| long(pen, said, cast.under))
     });
     let words = before + long(pen, &said, cast.under);
@@ -248,14 +258,20 @@ fn matter(
         (words, needs),
         cast.below,
         gap,
-        brush + pen.size(CREDIT) * 2.5,
+        (part, brush + pen.size(CREDIT) * 2.5),
     );
     let (words, credit) = share.unwrap_or((cast.below, 0.0));
     let (x, y) = (cast.x, cast.second);
-    if notice.is_some() {
-        pen.sign(c, row, WARNING, (x, pen.px(y) + size * 0.24, size), RED);
+    if wrong {
+        pen.sign(
+            c,
+            row,
+            super::warning(shown, 0),
+            (x, pen.px(y) + size * 0.24, size),
+            RED,
+        );
     }
-    let ink = if notice.is_some() { RED } else { FADED };
+    let ink = if wrong { RED } else { FADED };
     let look = (Hand::Sans, cast.under, ink);
     pen.name(c, row, look, &said, (x + before, y, words - before));
     if credit > 0.0 {
@@ -276,7 +292,7 @@ fn matter(
 
 /// How far the sign of what is wrong with a deck reaches, and the artist's
 /// brush.
-fn warning(pen: &Pen, under: f32) -> f32 {
+fn sign_room(pen: &Pen, under: f32) -> f32 {
     pen.size(under) * 0.82 * 1.6
 }
 
@@ -327,13 +343,18 @@ fn as_much<'a>(
 /// How wide the words and the artist's name stand on one line: whole where
 /// both fit, and else each has half and what the other leaves. None where a
 /// cut name would come to less than `least`.
-fn shared((words, credit): (f32, f32), room: f32, gap: f32, least: f32) -> Option<(f32, f32)> {
+fn shared(
+    (words, credit): (f32, f32),
+    room: f32,
+    gap: f32,
+    (part, least): (f32, f32),
+) -> Option<(f32, f32)> {
     if credit <= 0.0 {
         return Some((room, 0.0));
     }
     let gap = if words > 0.0 { gap } else { 0.0 };
     let room = (room - gap).max(0.0);
-    let words = words.min((room - credit).max(room * 0.5));
+    let words = words.min((room - credit).max(room * part));
     let whole = credit;
     let credit = whole.min(room - words);
     (credit >= least.min(whole)).then_some((words, credit))
@@ -415,22 +436,36 @@ mod tests {
     #[test]
     fn the_words_and_the_artist_share_the_line() {
         // Both whole, side by side.
-        assert_eq!(shared((60.0, 80.0), 200.0, 10.0, 30.0), Some((60.0, 80.0)));
+        assert_eq!(
+            shared((60.0, 80.0), 200.0, 10.0, (0.5, 30.0)),
+            Some((60.0, 80.0))
+        );
         // Long words leave the name what it needs, up to half of the line.
         assert_eq!(
-            shared((190.0, 60.0), 210.0, 10.0, 30.0),
+            shared((190.0, 60.0), 210.0, 10.0, (0.5, 30.0)),
             Some((140.0, 60.0))
         );
         // Both long: half each.
         assert_eq!(
-            shared((190.0, 190.0), 210.0, 10.0, 30.0),
+            shared((190.0, 190.0), 210.0, 10.0, (0.5, 30.0)),
             Some((100.0, 100.0))
         );
         // A name nobody knows yet takes nothing away.
-        assert_eq!(shared((60.0, 0.0), 200.0, 10.0, 30.0), Some((200.0, 0.0)));
+        // What is wrong with a deck gets more of it.
+        assert_eq!(
+            shared((190.0, 190.0), 210.0, 10.0, (0.64, 30.0)),
+            Some((128.0, 72.0))
+        );
+        assert_eq!(
+            shared((60.0, 0.0), 200.0, 10.0, (0.5, 30.0)),
+            Some((200.0, 0.0))
+        );
         // No room for a name: no picture either.
-        assert_eq!(shared((190.0, 190.0), 60.0, 10.0, 30.0), None);
+        assert_eq!(shared((190.0, 190.0), 60.0, 10.0, (0.5, 30.0)), None);
         // A short name needs no more than itself.
-        assert_eq!(shared((0.0, 20.0), 60.0, 10.0, 30.0), Some((0.0, 20.0)));
+        assert_eq!(
+            shared((0.0, 20.0), 60.0, 10.0, (0.5, 30.0)),
+            Some((0.0, 20.0))
+        );
     }
 }

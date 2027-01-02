@@ -6,6 +6,8 @@ use super::blocks::{self, Room};
 use super::draw::{figures, ink, wide};
 use super::{Action, stops};
 use crate::hud::{glyph, tf};
+use crate::lobby::thumbnails::spawn_sized;
+use crate::lobby::{HoverCard, hover_of_index};
 use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::px_fixed;
 use baylee_client_core::i18n::Phrase;
@@ -244,7 +246,10 @@ fn lay_out(room: Room, table: &Table) -> Layout {
             // Words behind a number stand off from it.
             let apart = apart(kit, table, at);
             let cells = widest(at) * 1.03;
-            if column.number {
+            if column.least.is_infinite() {
+                // Only for the copy: there is never room for it.
+                (f32::INFINITY, f32::INFINITY)
+            } else if column.number {
                 let needs = step(kit, head.max(cells));
                 (needs, needs)
             } else {
@@ -940,6 +945,9 @@ fn draw_row(
         }
         commands.entity(cells).add_child(drawn);
     }
+    if let Some(card) = row.cells.iter().find_map(|cell| cell.card) {
+        commands.entity(cells).insert(hover_of_index(card));
+    }
     if let Some(act) = &row.opens {
         let (ground, icon, ink) = if row.chosen {
             (kit.look().selected, "\u{f00c}", kit.look().accent)
@@ -988,6 +996,34 @@ fn draw_row(
     line
 }
 
+/// A card's picture in a row, in pixels of the page's size.
+const PICTURE: (f32, f32) = (28.0, 39.0);
+
+/// The picture, `left` from its cell's edge and in the middle of its height.
+fn card_picture(commands: &mut Commands, card: u32, left: f32, (wide, high): (f32, f32)) -> Entity {
+    let picture = HoverCard {
+        // Every row here says it in words.
+        waiting: None,
+        ..hover_of_index(card)
+    };
+    let [width, height, radius] = [wide, high, 3.0].map(px_fixed);
+    let picture = spawn_sized(commands, &picture, width, height, radius);
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px_fixed(left),
+                top: px_fixed(0.0),
+                bottom: px_fixed(0.0),
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_child(picture)
+        .id()
+}
+
 fn draw_cell(commands: &mut Commands, kit: Kit, cell: &Cell, place: Place, first: bool) -> Entity {
     let words = commands
         .spawn((
@@ -1019,19 +1055,32 @@ fn draw_cell(commands: &mut Commands, kit: Kit, cell: &Cell, place: Place, first
         ))
         .add_child(words)
         .id();
+    // A card's picture stands before its name, and the words keep clear of it.
+    let (wide, high) = (kit.m.scaled(PICTURE.0), kit.m.scaled(PICTURE.1));
+    let clear = if cell.card.is_some() {
+        wide + kit.m.scaled(10.0)
+    } else {
+        0.0
+    };
     let drawn = commands
         .spawn((
             Node {
                 width: px_fixed(place.wide),
-                padding: UiRect::left(px_fixed(place.apart)),
+                min_height: px_fixed(if cell.card.is_some() { high + 8.0 } else { 0.0 }),
+                padding: UiRect::left(px_fixed(place.apart + clear)),
                 flex_shrink: 0.0,
                 flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::Center,
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .add_child(clip)
         .id();
+    if let Some(card) = cell.card {
+        let picture = card_picture(commands, card, place.apart, (wide, high));
+        commands.entity(drawn).add_child(picture);
+    }
     if let Some(hint) = &cell.hint {
         blocks::hinted(commands, kit, drawn, hint);
     }
@@ -1051,37 +1100,41 @@ fn draw_cell(commands: &mut Commands, kit: Kit, cell: &Cell, place: Place, first
         ));
     }
     if let Some(share) = cell.bar {
-        let bar = commands
-            .spawn((
-                // Under the words and out of their way: they stand on one
-                // line with the row's others.
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: px_fixed(place.apart),
-                    right: px_fixed(0.0),
-                    bottom: px_fixed(-4.0),
-                    height: px_fixed(3.0),
-                    border_radius: BorderRadius::all(px_fixed(1.5)),
-                    overflow: Overflow::clip(),
-                    ..default()
-                },
-                BackgroundColor(kit.look().skeleton),
-                Pickable::IGNORE,
-            ))
-            .with_child((
-                Node {
-                    width: percent(share * 100.0),
-                    height: percent(100),
-                    border_radius: BorderRadius::all(px_fixed(1.5)),
-                    ..default()
-                },
-                BackgroundColor(super::paint::HUES[0]),
-                Pickable::IGNORE,
-            ))
-            .id();
+        let bar = share_bar(commands, kit, place.apart, share);
         commands.entity(drawn).add_child(bar);
     }
     drawn
+}
+
+/// A share of the whole as a bar: under the words and out of their way, for they
+/// stand on one line with the row's others.
+fn share_bar(commands: &mut Commands, kit: Kit, left: f32, share: f32) -> Entity {
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px_fixed(left),
+                right: px_fixed(0.0),
+                bottom: px_fixed(-4.0),
+                height: px_fixed(3.0),
+                border_radius: BorderRadius::all(px_fixed(1.5)),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(kit.look().skeleton),
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            Node {
+                width: percent(share * 100.0),
+                height: percent(100),
+                border_radius: BorderRadius::all(px_fixed(1.5)),
+                ..default()
+            },
+            BackgroundColor(super::paint::HUES[0]),
+            Pickable::IGNORE,
+        ))
+        .id()
 }
 
 /// The buttons behind a row, the one that ends something last and apart.

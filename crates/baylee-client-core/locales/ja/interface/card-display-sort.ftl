@@ -43,10 +43,6 @@ CheckCardsUnknown =
     { $count ->
        *[other] { $count }枚を確認できませんでした。このフォーマットについてテーブルに情報がありません。
     }
-CheckUnscripted =
-    { $count ->
-       *[other] { $count }枚にスクリプトがありません。使用できますが、ゲーム中は機能しません。
-    }
 ProblemUnknownCard = { $card }はこのビルドに存在しないカードです。
 ProblemTooFew = デッキは{ $have }枚です。最低{ $need }枚必要です。
 ProblemWrongSize = デッキは{ $have }枚です。ちょうど{ $need }枚必要です。

@@ -620,3 +620,23 @@ fn a_german_client_says_nothing_of_its_decks_in_english() {
     );
     assert!(alike.is_empty(), "in both languages: {alike:?}");
 }
+
+/// The page of a deck that waits for cards leads to their replacement in one
+/// press, and the page of one that plays has no such way.
+#[test]
+fn a_waiting_deck_is_repaired_from_its_page() {
+    for size in [SIZES[0], (844.0, 390.0)] {
+        let mut app = shelf(size, 1);
+        let repair = Press::Decks(DecksPress::Repair(0));
+        assert!(!presses(&mut app).contains(&repair), "{size:?}");
+        {
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            let mut decks = state.lobby.decks().to_vec();
+            decks[0].unplayable = 3;
+            state.lobby.apply(LobbyEvent::Decks(decks));
+        }
+        settle(&mut app);
+        press(&mut app, repair);
+        assert!(state(&app).build.repair, "{size:?}");
+    }
+}

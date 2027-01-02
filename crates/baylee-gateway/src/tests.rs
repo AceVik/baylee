@@ -1,6 +1,6 @@
 use super::*;
 use crate::routes::{
-    EXISTS_UNPLAYABLE, MAX_IMPRESSUM_CHARS, MAX_NAME_CHARS, MAX_SOURCE_CHARS, loaded_deck,
+    MAX_IMPRESSUM_CHARS, MAX_NAME_CHARS, MAX_SOURCE_CHARS, NO_DECK_TAKES_IT, loaded_deck,
     no_such_card,
 };
 
@@ -606,30 +606,24 @@ fn the_ceiling_is_the_whole_list_and_is_read_row_by_row() {
     );
 }
 
-/// **A card that exists and a card that does not are two different
-/// refusals**, and the difference is the one a player can act on: a typo is
-/// theirs to fix and a card this build compiles nothing for is not.
-///
-/// The name is looked for in the `CardIndex` ledger, which numbers every
-/// card there is rather than this pool, so the unplayable card is found
-/// here rather than written down — a name spelled into the test would
-/// become a card one day and the test would go green having stopped asking
-/// the question.
+/// A deck keeps every real card, whether or not this build can play it. What
+/// no deck holds is refused in two sentences: a typo is the player's to fix,
+/// and a card played for ante is not.
 #[test]
-fn a_card_this_build_cannot_play_is_refused_by_a_different_sentence() {
-    let unplayable = baylee_cards_index::ROWS
-        .iter()
-        .find(|row| baylee_cards::decks::by_name(row.name).is_none())
+fn a_deck_line_takes_every_real_card_a_deck_may_hold() {
+    let unbuilt = baylee_cards::unbuilt::all()
+        .first()
         .expect("the ledger names more cards than this build compiles");
+    let row = format!("3 {}", unbuilt.name);
+    assert_eq!(parsed(&[row.as_str()]), Ok(1));
 
     assert_eq!(
-        no_such_card(unplayable.name, "unknown card"),
-        EXISTS_UNPLAYABLE
+        no_such_card("Jeweled Bird", "unknown card"),
+        NO_DECK_TAKES_IT
     );
-    let row = format!("1 {}", unplayable.name);
     assert_eq!(
-        parsed(&[row.as_str()]),
-        Err(EXISTS_UNPLAYABLE.to_string()),
+        parsed(&["1 Jeweled Bird"]),
+        Err(NO_DECK_TAKES_IT.to_string()),
         "and that is the sentence the deck route gives it"
     );
     assert_eq!(

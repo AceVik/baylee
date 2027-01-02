@@ -187,6 +187,9 @@ pub fn images(
                 },
                 BackgroundColor(Color::srgb(0.055, 0.085, 0.12)),
                 BorderColor::all(Color::srgb(0.23, 0.34, 0.39)),
+                // Over the picture that is not there and under everything that
+                // stands on it: a sign or a count says the same without it.
+                ZIndex(-1),
                 Pickable::IGNORE,
             ))
             .id();
@@ -232,6 +235,25 @@ mod tests {
         assert_ne!(waiting.overlay, old);
         assert!(app.world().get_entity(old).is_err());
         assert!(!waiting.failed);
+    }
+
+    /// A picture that never comes must not take the sign of a card nobody can
+    /// play with it, nor how many copies there are.
+    #[test]
+    fn what_stands_on_a_picture_stays_over_its_placeholder() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>()
+            .init_asset::<CardUiMaterial>()
+            .add_systems(Update, images);
+        let art = app.world().resource::<Assets<Image>>().reserve_handle();
+        let card = app.world_mut().spawn(ImageNode::new(art)).id();
+        let sign = app.world_mut().spawn((Node::default(), ChildOf(card))).id();
+        app.update();
+        let overlay = app.world().get::<AwaitingImage>(card).unwrap().overlay;
+        let height = |node| app.world().get::<ZIndex>(node).map_or(0, |z| z.0);
+        assert_eq!(app.world().get::<ChildOf>(overlay).unwrap().parent(), card);
+        assert!(height(overlay) < height(sign));
     }
 
     #[test]
