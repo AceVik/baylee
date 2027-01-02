@@ -2,7 +2,9 @@
 //! discarded at random, coins flipped and dice rolled, against made-up cards.
 use super::lane_triggers2_events::finish;
 use super::*;
-use baylee_cards_dsl::{Amount, Filter, KeywordAction, PlayerRel, Trigger, cost, spell, triggered};
+use baylee_cards_dsl::{
+    Amount, Filter, KeywordAction, PlayerRel, TargetSpec, Trigger, cost, spell, triggered,
+};
 
 const GAMBLER: u32 = 99_770;
 const TABLE: u32 = 99_771;
@@ -53,6 +55,7 @@ const RIVALS_CARD: u32 = 7;
 const COST_OF_TWO: u32 = 8;
 const CHOSEN_CARD: u32 = 9;
 const ONE_CREATURE: u32 = 10;
+const RANDOM_TARGET: u32 = 11;
 static TABLES: &[AbilityDef] = &[
     free(
         &[Effect::FlipCoin {
@@ -89,6 +92,10 @@ static TABLES: &[AbilityDef] = &[
         }],
         None,
     ),
+    free(
+        &[Effect::gain_life(0)],
+        Some(TargetReq::up_to(TargetSpec::Object(&Filter::CREATURE), 1).chosen_at_random()),
+    ),
 ];
 
 static NOTHING: &[AbilityDef] = &[spell!(&[Effect::gain_life(0)])];
@@ -118,11 +125,15 @@ fn cards() -> Vec<&'static CardDef> {
 }
 
 fn board(seed: u64, hand: &[u32]) -> Bench {
+    board_with(seed, hand, &[GAMBLER, TABLE])
+}
+
+fn board_with(seed: u64, hand: &[u32], field: &[u32]) -> Bench {
     let mut engine = bench(
         seed,
         cards(),
         [
-            Seat::with(&[GAMBLER, TABLE]).holding(hand),
+            Seat::with(field).holding(hand),
             Seat::default().holding(&[BLANK, BLANK]),
         ],
     );
@@ -231,4 +242,14 @@ fn a_spell_discards_at_random_as_it_is_cast() {
         .expect("two other cards pay for it");
     finish(&mut engine);
     assert_eq!(life(&engine, me()) - before, 100);
+}
+
+/// "One or more targets": where there is none to draw, nothing was left to
+/// chance.
+#[test]
+fn a_target_drawn_at_random_counts_when_there_is_one() {
+    let mut engine = board(779, &[]);
+    assert_eq!(heard(&mut engine, RANDOM_TARGET), 0);
+    let mut engine = board_with(779, &[], &[GAMBLER, TABLE, BLANK]);
+    assert_eq!(heard(&mut engine, RANDOM_TARGET), 1);
 }

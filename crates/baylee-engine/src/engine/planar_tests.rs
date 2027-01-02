@@ -1,5 +1,6 @@
 //! The single planar deck, played through the same questions as a plain game.
 
+mod chance;
 mod types;
 
 use super::mechanics_tests::{

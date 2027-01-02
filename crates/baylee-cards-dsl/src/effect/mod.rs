@@ -7784,6 +7784,11 @@ pub enum Effect {
     /// Rebound's delayed ability: "you may cast this card from exile without
     /// paying its mana cost" (CR 702.88a).
     CastRebounding,
+    /// Exile every spell on the stack matching the filter (*Summary
+    /// Dismissal*): nothing is targeted or countered, so a spell that can't
+    /// be countered goes as well. "All other spells" is [`Filter::Another`].
+    /// Appended to preserve replay identities.
+    ExileAllSpells(&'static Filter),
 }
 
 /// What [`Effect::Conjure`] brings into the game.

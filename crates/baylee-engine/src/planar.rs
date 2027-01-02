@@ -305,6 +305,8 @@ pub(crate) fn roll(state: &mut GameState, player: PlayerId) {
     state
         .journal
         .record(GameEvent::PlanarDieRolled { player, face });
+    // "Whenever you roll one or more dice" hears this die too (CR 706.7).
+    state.note_chance(player);
 }
 
 /// The roll triggers a rule of the game, controlled by the roller even

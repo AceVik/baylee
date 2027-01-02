@@ -5198,7 +5198,10 @@ Filters:
 - `Trigger::Performs` with `KeywordAction::LeaveToChance` — "whenever you discard
   one or more cards at random, select targets or choose modes at random, flip one
   or more coins, or roll one or more dice": once for each time. Whatever makes a
-  player select at random calls `GameState::note_chance`.
+  player do one of these calls `GameState::note_chance`. The planar die is a die
+  (CR 706.7), and drawing no target at all selects none. Other chance is none of
+  the five: a shuffle, an object, a player or a number picked at random without
+  the word "target", cards revealed or returned at random.
 - `Trigger::AnyOf(&[…])` — one ability with several trigger events, "whenever you
   scry or surveil", so that "only once each turn" counts them together.
 - `Trigger::OnlyOnce(&…)` — "this ability triggers only once", marked on the
@@ -7313,3 +7316,7 @@ player": Auras and Curses on a player, whoever controls them (CR 303.4b).
 - A mana ability counts what it did "this way" from its own start (from rules
   revision 6): it has no object on the stack whose resolution could mark it
   (CR 605.3b).
+- `Effect::ExileAllSpells(&filter)` is "exile all other spells": every spell on
+  the stack that matches goes to its owner's exile. That is no countering, so a
+  spell that can't be countered goes too, and a copy ceases to exist. Abilities
+  are left to `Effect::CounterAll { scope: CounterScope::Abilities, .. }`.

@@ -293,6 +293,7 @@ inventory! { effect: Effect
         ExchangeLifeWithSource,
         ExertSource,
         ExileAllButBottom,
+        ExileAllSpells,
         ExileAndCastCopies,
         ExileAndReturnAtEndStep,
         ExileAndReturnTappedAtEndStep,
