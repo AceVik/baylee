@@ -21,7 +21,7 @@ use none as system;
 use crate::{
     Planes, Size,
     encode::Refused,
-    file::{MOST_SHORT_SIDE, MOST_SIDE, RATE},
+    file::{MOST_SHORT_SIDE, MOST_SIDE},
 };
 
 /// What a file says about itself.
@@ -98,7 +98,7 @@ pub trait Source: Send {
 /// Samples of one channel in so many milliseconds.
 #[cfg(any(target_vendor = "apple", target_os = "linux"))]
 const fn samples(ms: u32) -> usize {
-    ms as usize * (RATE as usize / 1000)
+    ms as usize * (crate::file::RATE as usize / 1000)
 }
 
 /// What a file is, as far as its first bytes say. Lists of other files and

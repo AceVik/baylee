@@ -7,10 +7,11 @@
 
 use std::{ffi::CStr, fs::File, os::fd::AsRawFd, path::Path};
 
-use super::{Kind, Look, Part, RATE, Source, samples};
+use super::{Kind, Look, Part, Source, samples};
 use crate::{
     Planes, Size,
     encode::Refused,
+    file::RATE,
     linux::{
         filter::{Graph, Inside, system},
         missing,

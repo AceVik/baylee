@@ -3,6 +3,13 @@ description: >
   The system libraries Bevy links against on Linux, and nothing on any other
   platform.
 
+inputs:
+  video:
+    description: >
+      Also the distribution's video codecs, which `baylee-video` loads when it
+      runs. Its tests fail without them rather than pass over them.
+    default: "false"
+
 runs:
   using: composite
   steps:
@@ -25,6 +32,8 @@ runs:
     # site, so the three non-Linux platforms in the build matrix can use the
     # same one line.
     - shell: bash
+      env:
+        VIDEO: ${{ inputs.video }}
       run: |
         if [ "$RUNNER_OS" != "Linux" ]; then
           echo "not Linux ($RUNNER_OS) — nothing to install"
@@ -50,6 +59,9 @@ runs:
           -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
         # Native credential storage uses libsecret's reviewed safe Rust API.
         pkgs=(libasound2-dev libudev-dev libwayland-dev libsecret-1-dev)
+        # The program is not used; it brings the libraries under names that
+        # do not change with their version.
+        if [ "$VIDEO" = "true" ]; then pkgs+=(ffmpeg); fi
         # the laptop's 22.04 container runner has them in its image and no sudo:
         # ask dpkg first and leave apt alone when nothing is missing.
         if dpkg -s "${pkgs[@]}" >/dev/null 2>&1; then
