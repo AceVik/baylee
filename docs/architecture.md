@@ -55,6 +55,7 @@ record the reasoning behind individual crate splits.
 | [`baylee-agent`](../crates/baylee-agent/) | Runs game engines: takes StartEngine from a gateway and spawns one process per game |
 | [`baylee-ai`](../crates/baylee-ai/) | Heuristic AI controllers with difficulty profiles |
 | [`baylee-audio`](../crates/baylee-audio/) | Recorded speech: noise and echo taken out, loudness, Ogg Opus, another pace at the same pitch |
+| [`baylee-call`](../crates/baylee-call/) | Calls between two contacts: who rings and who takes it, the encrypted line, and the voices on it |
 | [`baylee-avif`](../crates/baylee-avif/) | Bounded AVIF sequences, optional HEVC loops and hardware-accelerated playback with a rav1d fallback. |
 | [`baylee-banlists`](../crates/baylee-banlists/) | Reads a format's official ban list from its own web page, as untrusted input: the page's lines, the list in them, and the guards a new list has to pass |
 | [`baylee-build`](../crates/baylee-build/) | What this binary is: version, build number, commit, and where its source lives |

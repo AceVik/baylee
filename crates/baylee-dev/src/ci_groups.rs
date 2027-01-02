@@ -82,6 +82,7 @@ pub const GROUPS: [(&str, &[&str]); 5] = [
             "baylee-dice",
             "baylee-avif",
             "baylee-audio",
+            "baylee-call",
             "baylee-video",
             "baylee-media",
             "baylee-keyring",

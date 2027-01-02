@@ -17,6 +17,11 @@ raised = "New with voice messages: a page records nothing yet, and the networks 
 places = 21
 unmarked = 19
 
+[baylee-call]
+places = 1
+unmarked = 0
+raised = "New with calls: a browser has a line, an encryption and codecs of its own, and a page would load ours for nothing."
+
 [baylee-client]
 places = 299
 unmarked = 246

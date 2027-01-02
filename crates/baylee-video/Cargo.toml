@@ -21,7 +21,7 @@ thiserror.workspace = true
 
 # What the system itself codes with and reads videos with.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-opurs = "0.1"
+opurs = { version = "0.1", default-features = false, features = ["std"] }
 # Received sound, both without `unsafe`.
 opus-decoder.workspace = true
 symphonia-codec-aac = "0.6.1"
