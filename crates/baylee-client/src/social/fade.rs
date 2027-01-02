@@ -67,7 +67,12 @@ pub(crate) fn reveal(commands: &mut Commands, e: Entity, show: bool) {
 /// Keep the departing item's last box, outside flex layout, until it is clear.
 pub(crate) fn leave(commands: &mut Commands, e: Entity, seconds: f32) {
     commands.queue(move |world: &mut World| {
+        if world.get_entity(e).is_err() {
+            return;
+        }
         let Some(parent) = world.get::<ChildOf>(e).map(ChildOf::parent) else {
+            // A surface of its own already stands by itself.
+            retire(world, e, seconds);
             return;
         };
         let geometry = |entity| {
@@ -220,5 +225,36 @@ pub(crate) fn tick(
                 commands.entity(root).try_remove::<Fade>();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn a_surface_without_a_parent_leaves_too() {
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default())
+            .add_systems(Update, tick);
+        let root = app
+            .world_mut()
+            .spawn((Node::default(), crate::ui_button::UiButton))
+            .id();
+        let mut commands = app.world_mut().commands();
+        leave(&mut commands, root, 0.2);
+        // One that is gone already is no fault.
+        leave(&mut commands, Entity::PLACEHOLDER, 0.2);
+        app.world_mut().flush();
+        let mut pass = |secs| {
+            let mut time = app.world_mut().resource_mut::<Time>();
+            time.advance_by(Duration::from_secs_f32(secs));
+            app.update();
+            let left = app.world().get_entity(root).ok()?;
+            Some(left.contains::<crate::ui_button::UiButton>())
+        };
+        assert_eq!(pass(0.1), Some(false), "it can be pressed no more");
+        assert_eq!(pass(0.2), None);
     }
 }
