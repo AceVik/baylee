@@ -6,6 +6,7 @@ use baylee_core::preset::GamePreset;
 use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_engine::win::Victor;
 use baylee_gamehost::{Session, advent_puzzles as advent};
+use baylee_train::authored;
 use baylee_train::features4::SourceKind4;
 use baylee_train::netplay4::{BatchLimits4, BatchedNet4, CatalogPolicy4, NetPlayer4, PolicyMode4};
 use baylee_train_ops::files::{atomic_json, sha256};
@@ -15,7 +16,6 @@ use std::io::BufRead as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-mod authored;
 mod calendar;
 mod tap_equivalence;
 mod timing;

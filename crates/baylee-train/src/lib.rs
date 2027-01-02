@@ -14,6 +14,8 @@
 #[cfg(test)]
 use baylee_cards_pool as _;
 
+#[cfg(feature = "play")]
+pub mod authored;
 #[cfg(feature = "onnx")]
 pub mod batchnet;
 pub use baylee_cards::carddsl;

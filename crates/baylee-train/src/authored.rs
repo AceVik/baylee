@@ -24,7 +24,11 @@ struct Position {
     max_turns: u32,
 }
 
-pub(super) fn read(path: &Path) -> Result<(String, GamePreset)> {
+/// Read a first-main position for blind evaluation.
+///
+/// # Errors
+/// Rejects unreadable files, invalid positions and scenario overrides.
+pub fn read(path: &Path) -> Result<(String, GamePreset)> {
     let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
     let position: Position = serde_json::from_slice(&bytes).with_context(|| {
         format!(
@@ -129,9 +133,11 @@ impl Position {
     }
 }
 
-// Keep the legacy reader strict. Only a pinned opening can use this wire format.
-// Deserialize the original bytes directly so duplicate keys are never collapsed.
-pub(super) fn opening(bytes: &[u8], start: ScenarioStartStep) -> Result<(String, GamePreset)> {
+/// Read the original bytes of a phase-bound opening. The caller verifies admission.
+///
+/// # Errors
+/// Rejects invalid positions, duplicate fields and a phase differing from the binding.
+pub fn opening(bytes: &[u8], start: ScenarioStartStep) -> Result<(String, GamePreset)> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Opening {
