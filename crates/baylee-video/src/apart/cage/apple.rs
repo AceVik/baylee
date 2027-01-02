@@ -47,8 +47,14 @@ pub(super) fn close(own: Option<&Path>) -> Option<()> {
         rules.push_str("(allow file-read* (literal \"");
         rules.push_str(&own);
         rules.push_str("\"))\n");
-        // Its pictures are turned and made smaller by the graphics chip.
-        rules.push_str("(allow iokit-open (iokit-user-client-class \"AGXDeviceUserClient\"))\n");
+        // Its pictures are turned and made smaller by the graphics chip. What
+        // runs there is compiled by a service, unless the system still has it
+        // from the last time: without that it works for a while and then not.
+        rules.push_str(
+            "(allow iokit-open (iokit-user-client-class \"AGXDeviceUserClient\"))
+(allow mach-lookup (xpc-service-name \"com.apple.MTLCompilerService\"))
+",
+        );
     }
     let rules = CString::new(rules).ok()?;
     // The system remembers what it read about its program, and some of it
