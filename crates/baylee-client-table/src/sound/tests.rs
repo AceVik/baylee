@@ -275,7 +275,7 @@ fn a_shared_clip_obeys_the_channel_of_the_action_that_requested_it() {
     assert_eq!(players(&mut app), 1);
     let mut playing = app.world_mut().query::<&EffectPlayback>();
     let reward = playing.single(app.world()).unwrap();
-    assert_eq!(reward.channel, Channel::Interface);
+    assert!(matches!(reward.group, Group::Mixed(Channel::Interface)));
     assert_eq!(reward.voice.clip, Clip::Invite);
 }
 

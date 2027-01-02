@@ -9,5 +9,5 @@ VoiceVolume = ボイスメッセージの音量
 VoiceRefused = 端末のプライバシー設定で Baylee にマイクの使用を許可し、マイクの接続を確認してください。
 VoiceWithout = 復号した録音を送りますか？ いいえ
 VoiceWith = 復号した録音を送りますか？ はい
-VoicePermission = プライベートチャットでボイスメッセージを録音するときに Baylee がマイクを使用します。
+VoicePermission = ボイスメッセージの録音、通話、設定でのマイクのテストのときに Baylee がマイクを使用します。
 VoiceEvidenceFailed = 報告を送信しました。録音は送信できませんでした。

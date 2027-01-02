@@ -111,6 +111,32 @@ No type of the network, the sound or a codec is in it. What changes often, the
 clock, the two levels and the pictures, is written into the standing surface.
 Everything else is a `Shape`, and only a new shape draws a surface anew.
 
+Three crates carry a call, each testable without the one above it:
+
+| Crate | What it knows |
+| --- | --- |
+| `baylee-call` | What a call is: its letters, its encrypted line, and how much of each voice and picture the line gets. No socket, no device, no clock of its own |
+| `baylee-phone` | This machine: sockets, microphone, loudspeaker and the thread that runs the call ahead of the game's |
+| `baylee-client`, `social/exchange/` | The account: it seals a call's letters for the friend's devices, sends and fetches them through Central on a thread of its own, and passes on what the player chose |
+
+The letters of a call are sealed like chat messages. Central keeps one for at
+most 45 seconds and cannot read it. Who stands in the way of a direct line gets
+the call through Central's relay, which sees sealed packets only. Neither side's
+address leaves its device before the call is taken.
+
+The loudspeaker's reserve (`sound/booth.rs`) learns from how near it came to
+running dry and shrinks only after two calm minutes, so a machine that is late
+now and then is heard once and not every time.
+
+`cargo run --release -p baylee-phone --example long -- 60` talks for an hour
+between two phones on one machine and counts every gap. Under Linux
+`tc qdisc add dev lo root netem …` in a network namespace of its own gives it a
+bad line.
+
+A client that is driven through the harness without sound opens no device. It
+hums, and `GET /call` says how the line, the voice and the devices do, so two
+such clients can hold a real call (`devctl/calls.rs`).
+
 `POST /seed {"call":"video"}` stages a call without a line, a microphone or a
 camera: `incoming`, `incoming-video`, `outgoing`, `outgoing-video`, `joining`,
 `video-joining`, `voice`, `muted`, `deaf`, `mending`, `video`, `video-muted`, `video-off`, `video-held`,

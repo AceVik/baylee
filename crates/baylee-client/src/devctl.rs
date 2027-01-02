@@ -52,6 +52,7 @@
 //! POST /timescale {"speed":0.1}   (the whole picture, a tenth as fast)
 //! POST /pause    {"paused":false}   (absent or true stops the clock)
 //! POST /step     {"frames":6}   (replies once they have run)
+//! GET  /call     (the call that goes on: its stage, its line and its devices)
 //! POST /music    {"scene":"Lobby"} (`music::Scene` by name; {"auto":true} gives it back;
 //!                {"scene":"Table","stinger":"epic"} or "call" fires a stinger)
 //! POST /season   {"at":"2026-12-31T23:59:50"} (the lobby's clock, as if started then;
@@ -90,6 +91,7 @@
 //! --features dev-control`, then `curl -s localhost:28770/state`.
 
 mod archetypes;
+mod calls;
 mod changed;
 mod chat_film;
 mod contacts;
@@ -1066,6 +1068,7 @@ impl Plugin for DevControlPlugin {
         app.init_resource::<changed::Tally>()
             .add_systems(Last, changed::watch);
         contacts::install(app);
+        calls::install(app);
     }
 }
 
@@ -1841,6 +1844,10 @@ fn pump(
             }
             "/timescale" | "/pause" => set_clock(&job.path, &job.body, &mut clock),
             "/replay" => queue_replay_ask(&job.body, &mut commands),
+            "/call" => {
+                calls::Asked::ask(job, &mut commands);
+                continue;
+            }
             "/shell" | "/reveal" | "/seed" | "/images" | "/advent" => {
                 control.answer_later(job);
                 continue;

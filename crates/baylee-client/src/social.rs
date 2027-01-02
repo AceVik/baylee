@@ -236,6 +236,12 @@ impl SocialHost {
         self.central.as_ref().and_then(central::Bridge::settled)
     }
 
+    /// How the call that goes on is, for the harness.
+    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    pub(crate) fn call_figures(&mut self) -> Option<baylee_phone::Look> {
+        self.calls.look()
+    }
+
     /// Hands the machine an intent and carries out what it answers.
     pub(crate) fn act(&mut self, intent: Intent) {
         if self.vault.is_central() && matches!(&intent, Intent::RemoveDevice { .. }) {

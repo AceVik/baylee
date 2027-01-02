@@ -3,6 +3,7 @@
 mod booth;
 mod clock;
 pub mod device;
+pub mod made;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -69,6 +70,8 @@ pub struct Played {
     block: AtomicU32,
     /// The fewest that were left over since somebody looked.
     left: AtomicU32,
+    /// How many it asked for since then and did not get.
+    short: AtomicU32,
     /// The last sample, for the fade.
     last: AtomicU32,
 }
@@ -85,6 +88,7 @@ impl Played {
             rate,
             block: AtomicU32::new(0),
             left: AtomicU32::new(u32::MAX),
+            short: AtomicU32::new(0),
             last: AtomicU32::new(0),
         }
     }
@@ -109,8 +113,10 @@ impl Played {
         }
         self.last.store(last.to_bits(), Ordering::Relaxed);
         self.block.fetch_max(samples as u32, Ordering::Relaxed);
-        let left = if found < samples { 0 } else { self.tape.len() };
-        self.left.fetch_min(left as u32, Ordering::Relaxed);
+        self.left
+            .fetch_min(self.tape.len() as u32, Ordering::Relaxed);
+        self.short
+            .fetch_add((samples - found) as u32, Ordering::Relaxed);
         self.stamp.add(told, at);
     }
 }
@@ -136,6 +142,20 @@ pub trait Sound {
 
     /// Switches them off.
     fn close(&mut self);
+}
+
+impl Sound for Box<dyn Sound> {
+    fn open(&mut self, wish: &Wish) -> Devices {
+        (**self).open(wish)
+    }
+
+    fn stands(&mut self, wish: &Wish) -> bool {
+        (**self).stands(wish)
+    }
+
+    fn close(&mut self) {
+        (**self).close();
+    }
 }
 
 /// A flag a device's thread sets when the device is gone.

@@ -56,6 +56,7 @@ const LISTS: Duration = Duration::from_secs(2);
 
 /// What the player has chosen, as far as a call has to know.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[expect(clippy::struct_excessive_bools, reason = "switches of the player's")]
 struct Wants {
     /// Shown to friends as away: nothing tells that the client is there.
     hidden: bool,
@@ -79,6 +80,7 @@ struct Begins {
 
 /// The one exchange of the account that is signed in.
 #[derive(Default)]
+#[expect(clippy::struct_excessive_bools, reason = "each holds on its own")]
 pub(super) struct Exchange {
     wake: Option<Wake>,
     post: Option<Post>,
@@ -232,8 +234,20 @@ impl Exchange {
     fn phone(&mut self, machine: &Social) -> Option<&mut Phone> {
         if self.phone.is_none() {
             let wake = self.wake.clone()?;
-            #[cfg(not(test))]
+            #[cfg(not(any(test, feature = "dev-control")))]
             let sound = || Allowed(device::Machine::default());
+            // A client that somebody drives for a look hums and plays nothing.
+            #[cfg(all(not(test), feature = "dev-control"))]
+            let sound = {
+                let pitch = 160 + number(&machine.me().tag)? as u16 % 100;
+                move || -> Box<dyn Sound> {
+                    if crate::devctl::silent() {
+                        Box::new(baylee_phone::sound::made::Made::new(pitch, 0.0))
+                    } else {
+                        Box::new(Allowed(device::Machine::default()))
+                    }
+                }
+            };
             // No test opens the machine's microphone.
             #[cfg(test)]
             let sound = || tests::Mute;
@@ -243,6 +257,11 @@ impl Exchange {
             self.told = None;
         }
         self.phone.as_mut().map(SyncCell::get)
+    }
+
+    #[cfg(feature = "dev-control")]
+    pub(super) fn look(&mut self) -> Option<baylee_phone::Look> {
+        self.phone.as_mut().map(|phone| phone.get().look())
     }
 
     fn order(&mut self, order: Order) {
@@ -382,7 +401,6 @@ impl Exchange {
                 self.anew = false;
                 self.begin(host, calls, tag, film);
             }
-            Press::Ring { .. } => {}
             Press::Take { .. } => {
                 self.rang = false;
                 self.order(Order::Take);
@@ -413,8 +431,9 @@ impl Exchange {
                     self.order(Order::Listen(listens));
                 }
             }
-            // The setting is written already, and `heed` passes it on.
-            Press::Device(..) | Press::Camera(_) => {}
+            // One call at a time; and a setting is written already, and `heed`
+            // passes it on.
+            Press::Ring { .. } | Press::Device(..) | Press::Camera(_) => {}
         }
     }
 
@@ -503,23 +522,9 @@ impl Exchange {
                         call.stage = Shown::Over(told(end, self.rang));
                     }
                 }
-                News::Stage(Some(stage)) => self.stands(calls, stage),
+                News::Stage(Some(stage)) => stands(calls, stage),
                 News::Stage(None) => self.closed(host, calls),
             }
-        }
-    }
-
-    fn stands(&mut self, calls: &mut Calls, stage: baylee_phone::Stage) {
-        use baylee_phone::Stage as S;
-        let Some(call) = &mut calls.call else { return };
-        match stage {
-            S::Calling | S::Ringing => {}
-            S::Joining => call.stage = Shown::Talking,
-            S::Talking => {
-                call.stage = Shown::Talking;
-                call.since.get_or_insert_with(web_time::Instant::now);
-            }
-            S::Mending => call.stage = Shown::Mending,
         }
     }
 
@@ -633,6 +638,21 @@ impl Exchange {
             self.waits = waits;
             post.waits(waits);
         }
+    }
+}
+
+/// How the call stands now.
+fn stands(calls: &mut Calls, stage: baylee_phone::Stage) {
+    use baylee_phone::Stage as S;
+    let Some(call) = &mut calls.call else { return };
+    match stage {
+        S::Calling | S::Ringing => {}
+        S::Joining => call.stage = Shown::Talking,
+        S::Talking => {
+            call.stage = Shown::Talking;
+            call.since.get_or_insert_with(web_time::Instant::now);
+        }
+        S::Mending => call.stage = Shown::Mending,
     }
 }
 

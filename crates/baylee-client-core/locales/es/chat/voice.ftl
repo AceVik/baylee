@@ -9,5 +9,5 @@ VoiceVolume = Volumen de los mensajes de voz
 VoiceRefused = Permite que Baylee use el micrófono en los ajustes de privacidad del dispositivo y comprueba la conexión del micrófono.
 VoiceWithout = ¿Incluir la grabación descifrada? No
 VoiceWith = ¿Incluir la grabación descifrada? Sí
-VoicePermission = Baylee usa el micrófono cuando grabas un mensaje de voz en un chat privado.
+VoicePermission = Baylee usa el micrófono cuando grabas un mensaje de voz, hablas en una llamada o lo pruebas en los ajustes.
 VoiceEvidenceFailed = Denuncia enviada. No se pudo adjuntar la grabación.

@@ -30,12 +30,13 @@ const STALLS: Duration = Duration::from_millis(60);
 const BEHIND: f64 = 0.08;
 /// What waits for the loudspeaker beyond the block it takes at once: to begin
 /// with, at least and at most, in seconds.
-const SPARE: (f64, f64, f64) = (0.010, 0.004, 0.060);
-/// How much more when it ran dry, and how much less after a calm time.
-const MORE: f64 = 0.006;
-const LESS: f64 = 0.001;
-/// How long it must have been calm.
-const CALM: Duration = Duration::from_secs(5);
+const SPARE: (f64, f64, f64) = (0.010, 0.004, 0.080);
+/// What should be left of it at the worst moment, in seconds.
+const LEFT: f64 = 0.006;
+/// The worst moment is that of the last two minutes, which are remembered in
+/// pieces. A machine that is late now and then is so again.
+const PIECE: Duration = Duration::from_secs(5);
+const PIECES: usize = 24;
 /// What the echo lies behind the newest there is, beside a block, in seconds.
 const SAFE: f64 = 0.005;
 /// The echo's speed may leave the measured one by this much to catch up.
@@ -63,8 +64,7 @@ struct Out {
     to: Arc<Played>,
     from_ours: Option<Resampler>,
     clock: Clock,
-    spare: f64,
-    calm: Option<Instant>,
+    reserve: Reserve,
     /// What it played, on its way to the echo filter.
     echo: Resampler,
     waits: VecDeque<f32>,
@@ -117,8 +117,7 @@ impl Booth {
         self.played = devices.played.map(|to| Out {
             from_ours: (to.rate != RATE).then(|| Resampler::new(RATE, to.rate)),
             clock: Clock::new(to.rate),
-            spare: SPARE.0,
-            calm: None,
+            reserve: Reserve::default(),
             echo: Resampler::new(to.rate, RATE),
             waits: VecDeque::new(),
             along: false,
@@ -261,28 +260,81 @@ impl In {
     }
 }
 
+/// What waits for the loudspeaker beyond its block, learned from how near it
+/// came to running dry. Running dry is heard, and a few hundredths of a second
+/// more on the way are not. So it grows at once by what was missing, and
+/// shrinks only after minutes in which less would have done.
+struct Reserve {
+    /// In seconds.
+    spare: f64,
+    begun: bool,
+    /// It runs dry right now.
+    dry: bool,
+    /// When this piece began, and the least that was left in it.
+    piece: Option<Instant>,
+    least: f64,
+    /// The least of the pieces before.
+    before: VecDeque<f64>,
+}
+
+impl Default for Reserve {
+    fn default() -> Self {
+        Self {
+            spare: SPARE.0,
+            begun: false,
+            dry: false,
+            piece: None,
+            least: f64::INFINITY,
+            before: VecDeque::new(),
+        }
+    }
+}
+
+impl Reserve {
+    /// At the worst moment since the last look `left` seconds were left over,
+    /// and `short` seconds were missing. Whether it has begun to run dry.
+    fn look(&mut self, now: Instant, left: f64, short: f64) -> bool {
+        if !self.begun {
+            return false;
+        }
+        if short > 0.0 {
+            let begins = !std::mem::replace(&mut self.dry, true);
+            let more = short + if begins { LEFT } else { 0.0 };
+            self.spare = (self.spare + more).min(SPARE.2);
+            (self.piece, self.least) = (Some(now), f64::INFINITY);
+            self.before.clear();
+            return begins;
+        }
+        self.dry = false;
+        self.least = self.least.min(left);
+        if now.saturating_duration_since(*self.piece.get_or_insert(now)) < PIECE {
+            return false;
+        }
+        self.before.push_back(self.least);
+        (self.piece, self.least) = (Some(now), f64::INFINITY);
+        if self.before.len() >= PIECES {
+            let worst = self.before.iter().copied().fold(f64::INFINITY, f64::min);
+            let less = ((worst - LEFT) / 2.0).clamp(0.0, self.spare - SPARE.1);
+            self.spare -= less;
+            self.before.pop_front();
+            self.before.iter_mut().for_each(|left| *left -= less);
+        }
+        false
+    }
+}
+
 impl Out {
     /// How many samples should wait for the device.
     fn want(&mut self, now: Instant, level: &mut Level) -> usize {
         let rate = f64::from(self.to.rate);
         let block = self.to.block.load(Ordering::Relaxed);
-        let calm = *self.calm.get_or_insert(now);
-        if self.to.left.load(Ordering::Relaxed) == 0 {
-            self.to.left.store(u32::MAX, Ordering::Relaxed);
-            // What it takes before the first words is no sign of anything.
-            if level.theirs > 0.0 {
-                level.dry += 1;
-                self.spare = (self.spare + MORE).min(SPARE.2);
-            }
-            self.calm = Some(now);
-        } else if now.saturating_duration_since(calm) >= CALM {
-            let left = self.to.left.swap(u32::MAX, Ordering::Relaxed);
-            if f64::from(left) > (SPARE.1 + 2.0 * LESS) * rate {
-                self.spare = (self.spare - LESS).max(SPARE.1);
-            }
-            self.calm = Some(now);
-        }
-        block as usize + (self.spare * rate) as usize
+        let left = self.to.left.swap(u32::MAX, Ordering::Relaxed);
+        let short = self.to.short.swap(0, Ordering::Relaxed);
+        // What it takes before the first words is no sign of anything.
+        self.reserve.begun |= level.theirs > 0.0;
+        let (left, short) = (f64::from(left) / rate, f64::from(short) / rate);
+        level.dry += u32::from(self.reserve.look(now, left, short));
+        block as usize + (self.reserve.spare * rate) as usize
     }
 
     /// What the loudspeaker played when the microphone heard the step that is
@@ -343,6 +395,49 @@ fn meter(before: f32, step: &[f32; STEP]) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A call thread that is late now and then, for `minutes`, and how often
+    /// the loudspeaker ran dry in each. A device takes 10 ms at once.
+    fn late(minutes: usize, by: impl Fn(u64) -> f64) -> (Vec<u32>, f64) {
+        let mut reserve = Reserve {
+            begun: true,
+            ..Reserve::default()
+        };
+        let began = Instant::now();
+        let mut dry = vec![0; minutes];
+        for step in 0..minutes as u64 * 6_000 {
+            let now = began + step as u32 * TICK;
+            let over = reserve.spare - by(step);
+            let begins = reserve.look(now, over.max(0.0), (-over).max(0.0));
+            dry[(step / 6_000) as usize] += u32::from(begins);
+        }
+        (dry, reserve.spare)
+    }
+
+    #[test]
+    fn a_machine_that_is_late_now_and_then_is_heard_once() {
+        // 30 ms late every 20 seconds, and never more than 1 ms otherwise.
+        let (dry, spare) = late(30, |step| if step % 2_000 == 1_500 { 0.03 } else { 0.001 });
+        assert_eq!((dry[0], dry[1..].iter().sum::<u32>()), (1, 0), "{dry:?}");
+        assert!((0.03..0.05).contains(&spare), "{spare}");
+    }
+
+    #[test]
+    fn a_machine_that_is_on_time_waits_for_nothing() {
+        let (dry, spare) = late(10, |_| 0.0005);
+        assert_eq!(dry.iter().sum::<u32>(), 0);
+        assert!(spare < 0.008, "{spare}");
+        // One bad moment is forgotten again, but not at once.
+        let (_, soon) = late(3, |step| if step == 6_100 { 0.05 } else { 0.0005 });
+        let (_, later) = late(12, |step| if step == 6_100 { 0.05 } else { 0.0005 });
+        assert!(soon > 0.05 && later < 0.012, "{soon} {later}");
+    }
+
+    #[test]
+    fn a_machine_that_stands_still_does_not_wait_for_ever() {
+        let (_, spare) = late(1, |step| if step % 500 == 0 { 0.4 } else { 0.0 });
+        assert!(spare <= SPARE.2, "{spare}");
+    }
 
     /// What is played tells its own time, so that the echo can be asked when
     /// it was played.

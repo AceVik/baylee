@@ -51,10 +51,8 @@ impl CallSound {
         };
         // As if Baylee were in front, for a call is not missed behind a
         // browser; and as loud as ever while the game stands back for a voice.
-        let mix = AudioMix {
-            beside_a_voice: 1.,
-            ..mix
-        };
+        let mut mix = mix;
+        mix.beside_a_voice = 1.;
         mix.master_gain(true) * own
     }
 }

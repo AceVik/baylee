@@ -4,7 +4,6 @@
 #![expect(clippy::cast_precision_loss, reason = "a few seconds of sound")]
 
 use std::f32::consts::TAU;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -15,80 +14,11 @@ use baylee_call::wire::Coding;
 use uuid::Uuid;
 
 use super::*;
-use crate::sound::{Devices, Heard, Played, Sound, Wish};
+use crate::sound::made::Made;
 
 mod relay;
 
 const RATE: u32 = 48_000;
-const BLOCK: usize = 480;
-
-/// A microphone somebody hums into, and a loudspeaker that remembers.
-struct Made {
-    pitch: f32,
-    played: Arc<Mutex<Vec<f32>>>,
-    over: Option<Arc<AtomicBool>>,
-}
-
-impl Sound for Made {
-    fn open(&mut self, _: &Wish) -> Devices {
-        self.close();
-        let began = Instant::now();
-        let heard = Arc::new(Heard::new(RATE, began));
-        let played = Arc::new(Played::new(RATE, began));
-        let over = Arc::new(AtomicBool::new(false));
-        self.over = Some(over.clone());
-        let (to, from, kept, pitch) = (
-            heard.clone(),
-            played.clone(),
-            self.played.clone(),
-            self.pitch,
-        );
-        std::thread::spawn(move || {
-            // As the system lets a real device's.
-            crate::first::go();
-            let mut at = 0u32;
-            while !over.load(Ordering::Relaxed) {
-                let due = began + Duration::from_millis(u64::from(at) * 10);
-                std::thread::sleep(due.saturating_duration_since(Instant::now()));
-                let begin = at as usize * BLOCK;
-                to.take((begin..begin + BLOCK).map(|at| {
-                    let time = at as f32 / RATE as f32;
-                    // It swells, as a voice does, so that nothing takes it
-                    // for a noise.
-                    let swell = 0.5 + 0.5 * (time * 3.0 * TAU).sin();
-                    (1..6u8)
-                        .map(|k| (time * pitch * f32::from(k) * TAU).sin() / f32::from(k))
-                        .sum::<f32>()
-                        * swell
-                        * 0.15
-                }));
-                let mut kept = kept.lock().unwrap();
-                from.give(BLOCK, |sample| kept.push(sample));
-                at += 1;
-            }
-        });
-        Devices {
-            heard: Some(heard),
-            played: Some(played),
-        }
-    }
-
-    fn stands(&mut self, _: &Wish) -> bool {
-        self.over.is_some()
-    }
-
-    fn close(&mut self) {
-        if let Some(over) = self.over.take() {
-            over.store(true, Ordering::Relaxed);
-        }
-    }
-}
-
-impl Drop for Made {
-    fn drop(&mut self) {
-        self.close();
-    }
-}
 
 struct Side {
     phone: Phone,
@@ -99,14 +29,11 @@ struct Side {
     rings: bool,
 }
 
-fn side(tag: u32, pitch: f32) -> Side {
+fn side(tag: u32, pitch: u16) -> Side {
     let played = Arc::<Mutex<Vec<f32>>>::default();
     let kept = played.clone();
-    let sound = move || Made {
-        pitch,
-        played: kept,
-        over: None,
-    };
+    let sound =
+        move || Made::new(pitch, 0.0).heard_by(move |sample| kept.lock().unwrap().push(sample));
     let phone = Phone::new(tag, &[Coding::H264], sound, || {}).unwrap();
     phone.order(Order::Treat(Treatment {
         echo: false,
@@ -230,7 +157,7 @@ fn is_alone() -> bool {
 #[test]
 fn two_phones_talk_over_real_sockets() {
     if !is_alone() {
-        talk(&mut [side(1, 180.0), side(2, 240.0)], None);
+        talk(&mut [side(1, 180), side(2, 240)], None);
     }
 }
 
@@ -239,7 +166,7 @@ fn two_that_stay_unseen_talk_through_the_server() {
     if is_alone() {
         return;
     }
-    let mut sides = [side(3, 180.0), side(2, 240.0)];
+    let mut sides = [side(3, 180), side(2, 240)];
     // One that does not want to be seen is enough.
     sides[1].phone.order(Order::Direct(false));
     talk(&mut sides, Some(&relay::Made::new(true)));
@@ -250,7 +177,7 @@ fn where_no_datagrams_get_through_a_tunnel_does() {
     if is_alone() {
         return;
     }
-    let mut sides = [side(1, 180.0), side(2, 240.0)];
+    let mut sides = [side(1, 180), side(2, 240)];
     for side in &sides {
         side.phone.order(Order::Direct(false));
     }
@@ -259,7 +186,7 @@ fn where_no_datagrams_get_through_a_tunnel_does() {
 
 #[test]
 fn a_phone_that_is_put_away_says_so() {
-    let mut sides = [side(1, 180.0), side(2, 240.0)];
+    let mut sides = [side(1, 180), side(2, 240)];
     sides[0].phone.order(Order::Ring {
         id: Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0002),
         devices: vec![sides[1].me.clone()],
@@ -291,7 +218,7 @@ fn a_phone_that_is_put_away_says_so() {
 
 #[test]
 fn the_settings_hear_the_microphone_without_a_call() {
-    let side = side(1, 180.0);
+    let side = side(1, 180);
     let hears = |want: bool| {
         let until = Instant::now() + Duration::from_secs(3);
         while Instant::now() < until {
