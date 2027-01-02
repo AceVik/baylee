@@ -57,3 +57,57 @@ fn historical_target_label_and_confirm_never_use_the_returned_incarnation() {
         Phrase::PreviousTarget.text(Lang::De)
     );
 }
+
+/// Tuktuk Scrapper's "you may destroy target artifact" wants a target
+/// before it asks whether to (CR 603.5), and the question says so. Where
+/// no target need be named the sentence would be wrong.
+#[test]
+fn a_may_ability_says_that_it_is_decided_as_it_resolves() {
+    use baylee_core::generated::index::TUKTUK_SCRAPPER;
+    let artifact = token(30, 1, "Relic", 0, 0);
+    let line = baylee_cards::lines::ability_line(TUKTUK_SCRAPPER, 0, 0).expect("printed");
+    let mut source = baylee_client_core::test_support::printed(9, 0, "Tuktuk Scrapper", 1);
+    source.rules = Some(baylee_view::RulesFace {
+        card: TUKTUK_SCRAPPER,
+        face: 0,
+    });
+    let mut view = ViewBuilder::new(2)
+        .with_battlefield(1, vec![artifact.clone()])
+        .build();
+    view.targeting = Some(baylee_view::TargetingContext {
+        source,
+        text: Some(baylee_view::StackText {
+            face: 0,
+            line: line.line,
+            of: line.of,
+        }),
+        whole_spell: false,
+        second: false,
+        batch_count: 1,
+        side: None,
+    });
+    let lines = |min| {
+        let question = Pending::ChooseTargets {
+            player: PlayerId::new(0),
+            options: vec![artifact.id],
+            player_options: vec![],
+            min,
+            max: 1,
+            reason: TargetPrompt::Targets,
+        };
+        target_question(
+            &Interaction::new(question, view.seat),
+            &view,
+            Lang::En,
+            &crate::cardtext::CardTexts::default(),
+            None,
+        )
+    };
+    let says = |lines: &[String]| {
+        lines
+            .iter()
+            .any(|line| line == Phrase::TargetingDecideLater.text(Lang::En))
+    };
+    assert!(says(&lines(1)), "{:?}", lines(1));
+    assert!(!says(&lines(0)), "{:?}", lines(0));
+}

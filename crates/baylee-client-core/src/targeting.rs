@@ -7,6 +7,8 @@ use baylee_view::PlayerView;
 mod asking;
 pub mod preview;
 
+pub use asking::decided_as_it_resolves;
+
 /// The two distinct namespaces legal targeting may name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {

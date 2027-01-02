@@ -25,6 +25,7 @@ Block = Блокировать
 TargetingFor = Цели для { $source }
 TargetingSecond = Второе условие цели
 TargetingTotal = Выбирайте цели по одной. Предлагаются только те, что ещё укладываются в сумму; не выбирайте ничего, чтобы закончить.
+TargetingDecideLater = Сначала выбираются цели. Делать ли это, вы решаете при разрешении.
 TargetingExactly =
     Выбрано: { $selected }/{ $min } • { $count } { $count ->
         [one] доступная цель

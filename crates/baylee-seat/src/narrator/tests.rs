@@ -1326,6 +1326,54 @@ fn a_related_group_says_what_is_named() {
     }
 }
 
+/// "You may destroy target artifact" (Tuktuk Scrapper): a model that does
+/// not want to is told that naming the target does not do it (CR 603.5).
+#[test]
+fn a_may_trigger_says_that_the_yes_comes_later() {
+    use baylee_core::generated::index::TUKTUK_SCRAPPER;
+    let (mut view, _) = board();
+    let line = baylee_cards::lines::ability_line(TUKTUK_SCRAPPER, 0, 0).expect("printed");
+    let mut source = card(50, "Tuktuk Scrapper");
+    source.rules = Some(baylee_view::RulesFace {
+        card: TUKTUK_SCRAPPER,
+        face: 0,
+    });
+    view.targeting = Some(baylee_view::TargetingContext {
+        source,
+        text: Some(baylee_view::StackText {
+            face: 0,
+            line: line.line,
+            of: line.of,
+        }),
+        whole_spell: false,
+        second: false,
+        batch_count: 1,
+        side: None,
+    });
+    let told = |min| {
+        let pending = Pending::ChooseTargets {
+            player: ME,
+            options: vec![id(45)],
+            player_options: Vec::new(),
+            min,
+            max: 1,
+            reason: baylee_engine::choice::TargetPrompt::Targets,
+        };
+        let request = request(
+            view.clone(),
+            pending,
+            LogTail {
+                from: 0,
+                entries: Vec::new(),
+            },
+        );
+        let wake = Narrator::new(&request.context).wake(&request, &[], None);
+        wake.text.contains("asked as it resolves")
+    };
+    assert!(told(1));
+    assert!(!told(0));
+}
+
 /// Lightning Bolt on the stack asks for its target: the question quotes the
 /// sentence the targets are for, and players answer as `P2`.
 #[test]

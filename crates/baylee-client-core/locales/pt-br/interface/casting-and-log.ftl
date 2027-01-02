@@ -25,6 +25,7 @@ Block = Bloquear
 TargetingFor = Alvos de { $source }
 TargetingSecond = Segunda cláusula de alvo
 TargetingTotal = Escolha um alvo por vez. Só são oferecidos os que ainda cabem no total; não escolha nenhum para terminar.
+TargetingDecideLater = Os alvos são escolhidos primeiro. Na resolução você decide se faz isso.
 TargetingExactly =
     Selecionados: { $selected }/{ $min } • { $count } { $count ->
         [one] alvo disponível

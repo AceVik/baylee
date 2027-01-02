@@ -1842,6 +1842,19 @@ fn base_target_question(
     {
         lines.push(Phrase::TargetingTotal.text(lang).to_string());
     }
+    // Where no target is needed, naming none already says no.
+    if let baylee_engine::choice::Pending::ChooseTargets {
+        reason: baylee_engine::choice::TargetPrompt::Targets,
+        min: 1..,
+        ..
+    } = interaction.pending()
+        && view
+            .targeting
+            .as_ref()
+            .is_some_and(baylee_client_core::targeting::decided_as_it_resolves)
+    {
+        lines.push(Phrase::TargetingDecideLater.text(lang).to_string());
+    }
     lines
 }
 
