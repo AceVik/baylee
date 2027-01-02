@@ -96,7 +96,7 @@ command reports when it has no main for comparison.
 [Interface translation and printed words](client/words.md)
 
 ## Friends and chat
-[Chat window](client/chat.md) · [Contacts](client/contacts.md)
+[Chat window](client/chat.md) · [Contacts](client/contacts.md) · [Calls](client/calls.md)
 
 ### Profile pictures
 [Pictures in chat](client/chat.md#profile-pictures) · [Public profiles](client-lobby/profile.md)

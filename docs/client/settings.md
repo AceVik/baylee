@@ -158,7 +158,7 @@ list and three rows in view at 844 × 390) or a chip row (Narrow, Compact)
 of sections with the search at its top. The sidebar separates play and
 appearance from account and services. Each section has an icon and a
 panel with its title, scope badge,
-**Reset this section** (Graphics, Audio, Display, Controls, Gameplay; asks in the confirmation modal first, and stays disabled when no row in the section is editable),
+**Reset this section** (Graphics, Audio, Notifications, Calls, Display, Controls, Gameplay; asks in the confirmation modal first, and stays disabled when no row in the section is editable),
 the rows in a scroll, and the save line. It is readable before sign-in;
 the account's rows then say "sign in to change". The nav is one stop
 walked with the arrows, letters typed there are type-ahead; focus
@@ -247,7 +247,7 @@ does (`table_settings::covers_the_table`, told to the table as
 answer the question under the screen; the report corner, the chat window
 and the update card stand over it as they stand over the lobby's.
 Only what leaves the table where it is is offered (`Section::at_table`:
-Graphics, Audio, Notifications, Display, Controls, Gameplay, Privacy): the account, the
+Graphics, Audio, Notifications, Calls, Display, Controls, Gameplay, Privacy): the account, the
 gateway, the language models and the updater stay in the lobby, and
 `LobbyState::set_settings_section` refuses them there, from the nav, the
 type-ahead or a search result alike. The lobby's clicks, typing, wheel,
