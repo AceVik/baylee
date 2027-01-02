@@ -1744,6 +1744,7 @@ impl Effect {
             | Effect::CounterEventSpellOrAbility
             | Effect::CounterTargetSpellTo(_)
             | Effect::CounterAll { .. }
+            | Effect::ExileAllSpells(_)
             | Effect::DelayedManaAnyColorAtNextMain
             | Effect::PutSourceOnBottomOfLibrary
             | Effect::DestroyTargetAndSameName { .. }

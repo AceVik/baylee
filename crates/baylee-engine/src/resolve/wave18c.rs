@@ -558,6 +558,37 @@ pub(super) fn counter_all(
     }
 }
 
+/// Exile every spell on the stack matching `filter` at once. Exiling is not
+/// countering (CR 701.6a): what forbids a counter does not stop it, and no
+/// spell counts as countered.
+pub(super) fn exile_all_spells(state: &mut GameState, res: &Resolution, filter: &'static Filter) {
+    let you = res.controller;
+    let spells: Vec<(ObjectId, PlayerId)> = state
+        .zones
+        .list(ZoneLocation::Stack)
+        .iter()
+        .filter_map(|&id| {
+            let spell = state
+                .object(id)
+                .filter(|object| object.kind == ObjectKind::Spell)?;
+            (state.object_in_range(you, id)
+                && eval::matches_with_context(filter, state, spell, you, res.rule_context()))
+            .then_some((id, spell.owner))
+        })
+        .collect();
+    for (id, owner) in spells {
+        if let Some(spell) = state.object_mut(id) {
+            spell.kind = ObjectKind::Card;
+        }
+        let _ = state.move_object(
+            id,
+            ZoneLocation::Exile(owner),
+            ZonePosition::Top,
+            Cause::Effect,
+        );
+    }
+}
+
 /// Put the resolving source spell on the bottom of its owner's library (CR 903.9b respected).
 pub(super) fn put_source_on_bottom_of_library(
     state: &mut GameState,

@@ -92,6 +92,7 @@ mod enters_with;
 mod escalate;
 mod exchanges_and_taken_spells;
 mod exile_activation;
+mod exile_all_spells;
 mod exile_counters;
 mod exile_event_card;
 mod exile_for_symbols;

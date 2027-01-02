@@ -7774,6 +7774,11 @@ pub enum Effect {
     /// No creature untaps during the target player's next untap step,
     /// including creatures controlled by other players (Blinding Beam).
     CreaturesDontUntapDuringTargetPlayersNextUntap,
+    /// Exile every spell on the stack matching the filter (*Summary
+    /// Dismissal*): nothing is targeted or countered, so a spell that can't
+    /// be countered goes as well. "All other spells" is [`Filter::Another`].
+    /// Appended to preserve replay identities.
+    ExileAllSpells(&'static Filter),
 }
 
 /// What [`Effect::Conjure`] brings into the game.

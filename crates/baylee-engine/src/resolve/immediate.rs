@@ -793,6 +793,10 @@ pub(super) fn exec_immediate(
             super::wave18c::counter_all(state, res, scope, filter);
             None
         }
+        Effect::ExileAllSpells(filter) => {
+            super::wave18c::exile_all_spells(state, res, filter);
+            None
+        }
         Effect::PutSourceOnBottomOfLibrary => {
             super::wave18c::put_source_on_bottom_of_library(state, res)
         }
