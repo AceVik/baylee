@@ -79,6 +79,16 @@ write it anew.
   the card table is ready and an agent has the matching release engine.
   With `BAYLEE_RANKED_HOST=off` players can still play on other hosts.
 
+- **Friends' calls.** A gateway linked to Central passes on calls between
+  two friends who do not reach each other directly. It hears nothing of
+  them and keeps nothing. This works without any setup, over the same
+  address as everything else. Calls sound better over UDP. If you can, open
+  the gateway's port number for UDP too, in the firewall and with the line
+  that is ready for it in the Compose file. One call takes up to 1.5 MB/s in
+  each direction, and at most 8 run at once. Change that number or switch it
+  off under *Administration*, *Limits and switches*, or with
+  `BAYLEE_CALL_RELAY=off`.
+
 A modified build can announce updates but cannot install them or host
 ranked matches. Building the unchanged tag can qualify for hosting.
 Automatic installation also requires a matching release package.
@@ -213,6 +223,7 @@ it with the same database and state directory.
 | `BAYLEE_TRUSTED_PROXIES` | Address of your reverse proxy, so rate limits see the real client IP. |
 | `BAYLEE_ART_PATH` / `BAYLEE_DECK_IMAGE_PATH` | Where card art is cached and uploaded sleeves/mats are stored (`off` disables them). |
 | `BAYLEE_SOCIAL` / `BAYLEE_SOCIAL_KEEP_DAYS` | Friends and chat (`off` turns them off); how many days an undelivered message is held (1–30, default 14). |
+| `BAYLEE_CALL_RELAY` | `off` stops passing on [friends' calls](#4-what-it-does-by-itself). [Where UDP is received](../dev/environment.md#gateway-baylee-gateway) can be set too. |
 | `BAYLEE_REPLAY_JOBS` | Replays computed at once (default 4; `0` turns replays off). |
 | `BAYLEE_TERMS_PATH` | Your terms of use: one Markdown file, or a folder of `terms.<lang>.md` files with `terms.en.md` among them. Players accept them when they first come in and after a change. |
 | `BAYLEE_IMPRESSUM_URL` | A link to your legal notice (Impressum), which clients show. |

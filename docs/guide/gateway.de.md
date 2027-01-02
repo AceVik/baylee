@@ -83,6 +83,16 @@ erst wieder her, wenn du sie neu schreibst.
   Mit `BAYLEE_RANKED_HOST=off` spielen deine Spieler mit Account weiter
   auf anderen Ranglistenservern.
 
+- **Anrufe unter Freunden.** Ein mit Central verbundenes Gateway leitet
+  Anrufe weiter, wenn zwei Freunde einander nicht direkt erreichen. Es hört
+  nichts davon und bewahrt nichts auf. Einzurichten ist nichts: Es läuft über
+  dieselbe Adresse wie alles andere. Über UDP klingen Anrufe besser. Wenn du
+  kannst, gib die Portnummer des Gateways auch für UDP frei, in der Firewall
+  und mit der vorbereiteten Zeile in der Compose-Datei. Ein Anruf braucht bis
+  zu 1,5 MB/s in jede Richtung, und höchstens 8 laufen gleichzeitig. Die Zahl
+  änderst du unter *Administration*, *Grenzen und Schalter*. Dort oder mit
+  `BAYLEE_CALL_RELAY=off` schaltest du das Weiterleiten ab.
+
 Eine geänderte Fassung meldet Updates, installiert sie aber nicht und
 richtet keine Ranglistenspiele aus. Ein unverändert vom Release-Tag
 gebautes Gateway kann dafür infrage kommen. Automatische Installation
@@ -224,6 +234,7 @@ und starte es mit derselben Datenbank und demselben Zustandsordner.
 | `BAYLEE_TRUSTED_PROXIES` | Adresse deines Reverse Proxys, damit die Ratenbegrenzung die echte Client-IP sieht. |
 | `BAYLEE_ART_PATH` / `BAYLEE_DECK_IMAGE_PATH` | Wo Kartenbilder zwischengespeichert und hochgeladene Hüllen/Matten abgelegt werden (`off` schaltet sie ab). |
 | `BAYLEE_SOCIAL` / `BAYLEE_SOCIAL_KEEP_DAYS` | Freunde und Chat (`off` schaltet sie ab); wie viele Tage eine nicht zugestellte Nachricht bleibt (1–30, Standard 14). |
+| `BAYLEE_CALL_RELAY` | `off` schaltet das Weiterleiten von [Anrufen unter Freunden](#4-was-es-von-selbst-tut) ab. [Wo UDP ankommt](../dev/environment.md#gateway-baylee-gateway), lässt sich auch festlegen. |
 | `BAYLEE_REPLAY_JOBS` | Wie viele Replays gleichzeitig berechnet werden (Standard 4; `0` schaltet Replays ab). |
 | `BAYLEE_TERMS_PATH` | Deine Nutzungsbedingungen: eine Markdown-Datei oder ein Ordner mit `terms.<lang>.md`-Dateien, darunter `terms.en.md`. Spieler stimmen ihnen bei der Anmeldung und nach jeder Änderung zu. |
 | `BAYLEE_IMPRESSUM_URL` | Ein Link auf dein Impressum, den die Clients zeigen. |

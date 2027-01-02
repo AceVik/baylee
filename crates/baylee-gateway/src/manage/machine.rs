@@ -96,6 +96,9 @@ pub(crate) struct ManageServer {
     /// @description The last backup, where the operator lets the gateway know
     /// (`BAYLEE_BACKUP_STAMP`).
     backup: Option<BackupNow>,
+    /// @description The calls passed on here between two accounts of Baylee
+    /// Central who do not reach each other, as sums; `null` where none are.
+    calls: Option<CallsNow>,
     /// @description The card table decks are checked against, `null` where it
     /// cannot be read.
     card_table: Option<crate::cardtable::ConsoleCardTable>,
@@ -108,6 +111,28 @@ pub(crate) struct ManageServer {
     /// @description What can be ordered here of whoever starts this gateway's
     /// programs, and what a restart would come upon.
     hands: orders::ManageHands,
+}
+
+/// The calls passed on, for all together.
+/// @openapi
+#[derive(Serialize)]
+pub(crate) struct CallsNow {
+    /// @description Those now.
+    now: usize,
+    /// @description The most there may be at once.
+    most: usize,
+    /// @description The bytes passed on since the gateway started.
+    bytes: u64,
+}
+
+/// The sums of the calls, while this gateway passes any on.
+fn calls(state: &Shared) -> Option<CallsNow> {
+    let sums = state.calls.sums();
+    (sums.allowed > 0).then_some(CallsNow {
+        now: sums.rooms,
+        most: sums.allowed,
+        bytes: sums.bytes,
+    })
 }
 
 /// A disk.
@@ -268,6 +293,7 @@ async fn server(
         engines: engines(&state),
         errors: day.errors,
         backup: backups.last.take(),
+        calls: calls(&state),
         card_table: crate::cardtable::console(&state).await,
         parts: crate::parts::rows(&state)
             .await

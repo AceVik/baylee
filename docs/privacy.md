@@ -353,6 +353,17 @@ chat and the names at the table included. AI and language-model
 seats receive none: a table's members are the accounts in its chairs, and
 those seats have no account.
 
+**A call over a gateway.** Two friends whose clients do not reach each other
+talk over a gateway: one that is admitted for ranked play, or one both are
+signed in to. Whoever runs it can see the two network addresses, when the call
+runs and how much passes, as of anybody who is connected to it. They cannot hear
+or see the call, which is sealed from client to client, and the gateway is not
+told whose it is: the ticket it gets names the two by random names that are valid
+there alone. The gateway keeps the addresses and those names in memory until the
+place ends, writes neither to its database nor to a log, and counts only calls
+and bytes for all together. The friend's client does not learn the other's
+address this way.
+
 **Deletion.** Deleting an account deletes its devices, friendships,
 requests, blocks, group memberships and every message still waiting for or
 from it. Its groups pass to the member who joined first. Signing a guest

@@ -42,6 +42,7 @@ async fn catch_up(state: &Shared, bridge: &Arc<Bridge>) -> bool {
         if after.saturating_add(1) < floor {
             if after > 0 {
                 state.sessions.end_all(Live::is_central, Ended::Revoked);
+                state.calls.end_all();
             }
             bridge.trust.skip_to(floor.saturating_sub(1));
         }
@@ -67,7 +68,7 @@ async fn apply(state: &Shared, bridge: &Arc<Bridge>, token: &str) -> bool {
     }
     match taken {
         Ok(applied) => {
-            routes::ended(&state.sessions, bridge, &applied);
+            routes::ended(state, bridge, &applied);
             true
         }
         Err(why) => {
@@ -112,6 +113,10 @@ pub(crate) fn spawn(state: Shared) {
             register(&bridge).await;
             if bridge.trust.has_keys() && catch_up(&state, &bridge).await {
                 bridge.trust.caught_up();
+            }
+            // Not before it could check a ticket.
+            if bridge.trust.is_ready() {
+                state.calls.report(&bridge).await;
             }
             let wait = if bridge.trust.is_ready() {
                 EVERY

@@ -9,7 +9,7 @@
 #![forbid(unsafe_code)]
 
 use central_crypto::jwt::{
-    self, Expected, GatewayClaims, JwtError, KeySet, ReplayCache, RevocationClaims,
+    self, CallClaims, Expected, GatewayClaims, JwtError, KeySet, ReplayCache, RevocationClaims,
 };
 use parking_lot::Mutex;
 use std::{collections::HashMap, sync::Arc};
@@ -185,6 +185,24 @@ impl Trust {
     /// # Errors
     /// [`Refused`], and nothing to act on.
     pub(crate) fn gateway_token(&self, token: &str, now: i64) -> Result<GatewayClaims, Refused> {
+        self.standing(token, now, |claims: &GatewayClaims| &claims.sid)
+    }
+
+    /// Central's word that one side of a call may use the relay here.
+    ///
+    /// # Errors
+    /// [`Refused`], and nothing to act on.
+    pub(crate) fn call_ticket(&self, token: &str, now: i64) -> Result<CallClaims, Refused> {
+        self.standing(token, now, |claims: &CallClaims| &claims.sid)
+    }
+
+    /// The claims of a token that holds and whose `sid` was not revoked.
+    fn standing<C: jwt::Claims>(
+        &self,
+        token: &str,
+        now: i64,
+        sid: impl Fn(&C) -> &str,
+    ) -> Result<C, Refused> {
         let keys = {
             let state = self.state.lock();
             state.keys.clone().filter(|_| state.synced)
@@ -192,8 +210,8 @@ impl Trust {
         let keys = keys.ok_or(Refused::NotReady)?;
         // Outside the lock, as below: a flood of tokens to verify must not
         // stand between a revocation and the sessions it ends.
-        let claims: GatewayClaims = self.verified(&keys, token, now).map_err(refused)?;
-        if self.revoked(&claims.sid) {
+        let claims: C = self.verified(&keys, token, now).map_err(refused)?;
+        if self.revoked(sid(&claims)) {
             return Err(Refused::Revoked);
         }
         Ok(claims)

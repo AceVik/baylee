@@ -59,6 +59,7 @@ baylee-mcp = { path = "crates/baylee-mcp" }
 rmcp = { version = "=3.17.1", default-features = false }
 schemars = "1"
 central-api = { git = "https://github.com/AceVik/baylee-central.git", rev = "9b8eaf0b5b9951ba39b0b03fe8da5fb168cc500d" }
+central-call-relay = { git = "https://github.com/AceVik/baylee-central.git", rev = "9b8eaf0b5b9951ba39b0b03fe8da5fb168cc500d" }
 central-client = { git = "https://github.com/AceVik/baylee-central.git", rev = "9b8eaf0b5b9951ba39b0b03fe8da5fb168cc500d" }
 central-crypto = { git = "https://github.com/AceVik/baylee-central.git", rev = "9b8eaf0b5b9951ba39b0b03fe8da5fb168cc500d" }
 # Central's server side, for the gateway's integration tests and the local

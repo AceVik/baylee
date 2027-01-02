@@ -26,6 +26,9 @@ services:
       BAYLEE_UPDATES: ${BAYLEE_UPDATES:-}
     ports:
       - "127.0.0.1:28766:28766"
+      # Friends' calls, once the gateway is linked to Baylee Central. Without
+      # this line they go through the proxy like all else.
+      # - "28766:28766/udp"
     volumes:
       - state:/var/lib/baylee
       - database-socket:/var/run/postgresql

@@ -196,6 +196,7 @@ pub(super) async fn run() {
         ],
     )
     .unwrap_or_else(|why| panic!("{why}"));
+    let calls = central::Calls::from_env(var).unwrap_or_else(|why| panic!("{why}"));
     let (world, encounters) = crate::world::Hub::from_env().unwrap_or_else(|why| panic!("{why}"));
     let store_path = std::env::var("STORE_PATH")
         .map_or_else(|_| PathBuf::from("gateway-store.json"), PathBuf::from);
@@ -276,6 +277,7 @@ pub(super) async fn run() {
         sessions: sessions::Book::default(),
         invalidate_limiter: auth::RateLimiter::new(std::time::Duration::from_secs(60), 600),
         token_limiter: auth::RateLimiter::new(std::time::Duration::from_secs(60), 60),
+        calls,
         code_door: crate::central::CodeDoor::default(),
         next_cookie: crate::central::NextKey::new().expect("the system gives randomness"),
         agents: Mutex::new(engine::Agents::default()),
@@ -384,6 +386,7 @@ pub(super) async fn run() {
     central::restore(&state).await;
     central::spawn_token_file(state.clone());
     central::spawn_sync(state.clone());
+    central::spawn_calls(state.clone(), bind, port);
     central::spawn_web_play_look(state.clone());
     state
         .auth_mode

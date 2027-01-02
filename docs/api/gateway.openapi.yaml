@@ -467,6 +467,70 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  /call/relay:
+    post:
+      summary: A place at this gateway for one side of a call
+      description: |-
+        For two accounts of Baylee Central who talk and whose clients do
+        not reach each other. Trades the ticket Central gave one of them, for this
+        gateway and that call alone, for a place at the relay here; the same ticket
+        gives the same place, and a later one with the place's `number` prolongs it.
+        The ticket is checked here, with no word from Central, and no account or
+        session of this gateway is needed. Nothing is kept of it: neither stored nor
+        logged. Answer and ticket may gain fields.
+      operationId: call_place
+      tags:
+      - Central
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CallAsk"
+        required: true
+      responses:
+        "200":
+          description: The place
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallPlace"
+        "400":
+          description: The body asks for no place
+        "401":
+          description: The ticket is not good here, or a later one was used
+        "413":
+          description: The body is over 4 KiB
+          content:
+            text/plain:
+              schema:
+                type: string
+        "429":
+          description: Too many from this address
+        "503":
+          description: >-
+            No Baylee Central is configured, this gateway has not caught up with it since
+            it started, it passes no calls on, or it has no room
+    get:
+      summary: The WebSocket of a call, for networks without UDP
+      description: |-
+        Carries the frames the relay's UDP port takes, one in each
+        binary message (baylee-central `central:docs/accounts/calls.md` §"The
+        relay"). It is opened with no credential; the first message proves the side
+        with the place it was given, within three seconds.
+      operationId: call_tunnel
+      tags:
+      - Central
+      security: []
+      responses:
+        "101":
+          description: The WebSocket
+        "400":
+          description: No WebSocket handshake, or one with a query or a credential
+        "429":
+          description: Too many sockets from this address
+        "503":
+          description: This gateway passes no calls on, or too many sockets are open
   /auth/central/login:
     post:
       summary: Sign in with Baylee Central
@@ -688,9 +752,9 @@ paths:
       description: |-
         Anyone can reach this, so nothing is taken but a message
         signed by Central's keys, for this gateway, unexpired and not taken before.
-        It names only `sid`s, and those sessions' sockets close at once. Nothing
-        here is needed for a revocation to arrive: the gateway also catches up on
-        its own.
+        It names only `sid`s, and those sessions' sockets close at once, as do their
+        places in calls. Nothing here is needed for a revocation to arrive: the
+        gateway also catches up on its own.
       operationId: central_invalidate
       tags:
       - Central
@@ -13679,6 +13743,74 @@ components:
       - house
       - stand_in
       description: Who answered for a seat, as the record line's `by` says.
+    CallAsk:
+      type: object
+      properties:
+        ticket:
+          type: string
+          description: "What Baylee Central signed for this side of the call and this gateway: an EdDSA JWT, at most 2 KiB. It is also what the side proves its frames with."
+        number:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The place the side has here, to prolong it with a later ticket.
+      required:
+      - ticket
+    CallPlace:
+      type: object
+      description: A side's place at the relay, for one call.
+      properties:
+        number:
+          type: integer
+          format: int64
+          minimum: 0
+          description: What stands in each of its frames. No secret.
+        port:
+          type: integer
+          minimum: 1
+          maximum: 65535
+          description: The UDP port at this gateway's own host; left out where it has none there.
+        udp:
+          type: array
+          maxItems: 4
+          items:
+            type: string
+          description: >-
+            Its UDP addresses with their ports, where they are not at this gateway's own
+            host; else left out.
+        seconds:
+          type: integer
+          description: The place ends after so many, unless it is prolonged.
+        join_seconds:
+          type: integer
+          description: It is given up unless the side says hello within so many.
+      required:
+      - number
+      - seconds
+      - join_seconds
+    CallsNow:
+      type: object
+      properties:
+        now:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Those now.
+        most:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The most there may be at once.
+        bytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The bytes passed on since the gateway started.
+      required:
+      - now
+      - most
+      - bytes
+      description: The calls passed on, for all together.
     Card:
       type: object
       properties:
@@ -20590,7 +20722,7 @@ components:
       properties:
         key:
           type: string
-          description: "Which: `tables` (rooms and games at once), `tables_a_player` (waiting rooms a player may host), `ai_seats_a_player` (AI players at the tables one hosts), `guests` (at once), `reports_an_hour` (bug reports a player may send), `reconnect_secs` (how long a lost player is waited for), `room_grace_secs` (how long a room keeps a lost player's chair)."
+          description: "Which: `tables` (rooms and games at once), `tables_a_player` (waiting rooms a player may host), `ai_seats_a_player` (AI players at the tables one hosts), `guests` (at once), `reports_an_hour` (bug reports a player may send), `reconnect_secs` (how long a lost player is waited for), `room_grace_secs` (how long a room keeps a lost player's chair), `relayed_calls` (calls whose ends do not reach each other, passed on here at once)."
         value:
           type:
           - integer
@@ -21270,6 +21402,13 @@ components:
           description: >-
             The last backup, where the operator lets the gateway know
             (`BAYLEE_BACKUP_STAMP`).
+        calls:
+          anyOf:
+          - $ref: "#/components/schemas/CallsNow"
+          - type: "null"
+          description: >-
+            The calls passed on here between two accounts of Baylee Central who do not
+            reach each other, as sums; `null` where none are.
         card_table:
           anyOf:
           - $ref: "#/components/schemas/ConsoleCardTable"
@@ -21307,6 +21446,7 @@ components:
       - engines
       - errors
       - backup
+      - calls
       - card_table
       - parts
       - updates
@@ -21503,7 +21643,7 @@ components:
       properties:
         key:
           type: string
-          description: "Which: `chat` (friends and chat), `card_table` (the gateway reads the card table anew by itself), `ban_lists` (it reads the Highlander council's list by itself)."
+          description: "Which: `chat` (friends and chat), `card_table` (the gateway reads the card table anew by itself), `ban_lists` (it reads the Highlander council's list by itself), `call_relay` (it passes calls on whose ends do not reach each other)."
         "on":
           type: boolean
           description: Whether it is on.

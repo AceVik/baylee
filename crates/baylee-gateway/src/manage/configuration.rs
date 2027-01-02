@@ -116,6 +116,11 @@ const LIMITS: &[(Limit, &str, &str)] = &[
         "ai_seats_a_player",
         "AI seats per host.",
     ),
+    (
+        Limit::RelayedCalls,
+        "relayed_calls",
+        "Relayed calls at once.",
+    ),
 ];
 
 // Even where several processes share an environment, the gateway can
@@ -134,6 +139,10 @@ const PRIVATE: &[(&str, &str)] = &[
     (
         "Network binding and trusted proxies.",
         "BAYLEE_BIND BAYLEE_TRUSTED_PROXIES BAYLEE_UNIX_SOCKET BAYLEE_PORT_FILE",
+    ),
+    (
+        "Addresses for relayed calls.",
+        "BAYLEE_CALL_RELAY_UDP BAYLEE_CALL_RELAY_UDP_PUBLIC",
     ),
     (
         "Gateway identity and legal notices.",
@@ -379,6 +388,7 @@ async fn configuration(State(state): State<Shared>) -> Result<Json<Configuration
             Switch::Chat => "Enable friends and chat.",
             Switch::CardTable => "Refresh the card catalog.",
             Switch::BanLists => "Refresh format bans.",
+            Switch::CallRelay => "Relay calls without a direct way.",
         };
         rows.push(EffectiveSetting {
             name: switch.variable(),

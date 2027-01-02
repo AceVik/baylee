@@ -33,6 +33,8 @@ baylee-tower.workspace = true
 baylee-tower-api.workspace = true
 # Verifying Central's tokens and revocations; signing stays at Central.
 central-crypto = { workspace = true, features = ["jwt"] }
+# Passes on the calls whose two ends find no direct way.
+central-call-relay.workspace = true
 zeroize.workspace = true
 anyhow.workspace = true
 axum.workspace = true

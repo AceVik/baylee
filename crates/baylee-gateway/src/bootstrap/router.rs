@@ -199,6 +199,7 @@ fn public(state: &Shared) -> Router {
             central::barrier,
         ))
         .merge(central::router())
+        .merge(central::call_routes(state))
         // A managed worker calls the public chair endpoints back. It acquires
         // the Central barrier on those requests, never on a proxy request.
         .merge(crate::hosted_mcp::routes())

@@ -384,6 +384,37 @@ check the same game. See [a ranked duel](overview/ranked.md) for consent,
 votes, recovery and ratings, [the host protocol](protocol/ranked.md#gateway-hosted-ranked-duels)
 for messages and [the lobby](client-lobby.md#ranked-play) for what players see.
 
+## Calls
+
+Two friends' clients talk to each other directly where their networks let them.
+Where they do not, the call goes over a gateway, so that its traffic is spread
+over all of them. Each part knows only what it needs:
+
+| Part | What it knows of a call |
+| --- | --- |
+| Central | Who may call whom. It names up to two gateways, the same for both friends, and signs a ticket for each friend at each of them |
+| The gateway | The ticket: which of two sides of which call this is, by names that mean something nowhere else. It checks it with the keys it has for sign-ins (`central/trust.rs`) and asks nobody |
+| The client | Its own place at each gateway. It takes the first, and the second as soon as the first gives no place, does not answer or falls silent during the call |
+
+The relay is Central's crate `central-call-relay`, which the gateway runs
+(`crates/baylee-gateway/src/central/calls.rs`). Central's page on calls
+(`central:docs/accounts/calls.md`) is the contract for the ticket, the frames and
+every limit. What passes is sealed from client to client. The gateway stores and
+logs nothing of it and shows its administrator sums only: calls now, and bytes
+since the start.
+
+**Nothing has to be set up.** A gateway linked to Central passes calls on unless
+it is told not to. Datagrams come over UDP on the gateway's own port number.
+Where a firewall or a container keeps that shut, the client uses the web socket
+`GET /call/relay`, which is a route like any other. The gateway says every half
+minute how many calls it passes on and has room for. Central names it only if it
+is admitted for ranked play, or if both friends are signed in there right now.
+
+**A call ends with its reason.** A friendship, a session or a device that ends at
+Central reaches the gateway with the revocations that end its sign-ins
+([revocation](central-login/gateways.md#when-central-cannot-answer)), and a
+ticket is good for ten minutes, so a place nobody prolongs ends by itself.
+
 ## The gateway and the engine
 
 No game runs in the gateway, and it decodes no seat's frames. A

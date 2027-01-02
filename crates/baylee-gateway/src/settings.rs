@@ -37,6 +37,8 @@ pub(crate) enum Limit {
     ReconnectSecs,
     /// Seconds a waiting room keeps the chair of somebody whose client went.
     RoomGraceSecs,
+    /// Calls that find no direct way and are passed on here at once.
+    RelayedCalls,
 }
 
 /// What a limit may be.
@@ -51,7 +53,7 @@ pub(crate) struct Range {
 }
 
 impl Limit {
-    pub(crate) const ALL: [Self; 7] = [
+    pub(crate) const ALL: [Self; 8] = [
         Self::Tables,
         Self::TablesAPlayer,
         Self::AiSeatsAPlayer,
@@ -59,6 +61,7 @@ impl Limit {
         Self::ReportsAnHour,
         Self::ReconnectSecs,
         Self::RoomGraceSecs,
+        Self::RelayedCalls,
     ];
 
     /// What an order and the page call it.
@@ -71,6 +74,7 @@ impl Limit {
             Self::Tables => "tables",
             Self::ReconnectSecs => "reconnect_secs",
             Self::RoomGraceSecs => "room_grace_secs",
+            Self::RelayedCalls => "relayed_calls",
         }
     }
 
@@ -95,6 +99,7 @@ impl Limit {
             Self::Tables => (1, 10_000, 10_000),
             Self::ReconnectSecs => (10, 3600, crate::clock::DEFAULT_RECONNECT_SECS),
             Self::RoomGraceSecs => (10, 600, crate::departure::ROOM_GRACE_SECS),
+            Self::RelayedCalls => (1, crate::central::MOST_CALLS, crate::central::USUAL_CALLS),
         };
         Range { least, most, usual }
     }
@@ -109,10 +114,13 @@ pub(crate) enum Switch {
     CardTable,
     /// The gateway reads the Highlander council's ban list by itself.
     BanLists,
+    /// The gateway passes calls on that find no direct way.
+    CallRelay,
 }
 
 impl Switch {
-    pub(crate) const ALL: [Self; 3] = [Self::Chat, Self::CardTable, Self::BanLists];
+    pub(crate) const ALL: [Self; 4] =
+        [Self::Chat, Self::CardTable, Self::BanLists, Self::CallRelay];
 
     /// What an order and the page call it.
     pub(crate) const fn key(self) -> &'static str {
@@ -120,6 +128,7 @@ impl Switch {
             Self::Chat => "chat",
             Self::CardTable => "card_table",
             Self::BanLists => "ban_lists",
+            Self::CallRelay => "call_relay",
         }
     }
 
@@ -139,6 +148,7 @@ impl Switch {
             Self::Chat => "BAYLEE_SOCIAL",
             Self::CardTable => "BAYLEE_CATALOG_UPDATES",
             Self::BanLists => "BAYLEE_BANLIST_UPDATES",
+            Self::CallRelay => "BAYLEE_CALL_RELAY",
         }
     }
 }
@@ -180,6 +190,8 @@ pub(crate) struct Given {
     pub(crate) card_table: Option<bool>,
     /// The ban lists are read.
     pub(crate) ban_lists: Option<bool>,
+    /// Calls are passed on.
+    pub(crate) call_relay: Option<bool>,
 }
 
 impl Given {
@@ -202,6 +214,15 @@ impl Given {
                 .map(|value| read(&value).map_err(|why| format!("{name}: {why}")))
                 .transpose()
         };
+        let on_or_off = |switch: Switch| match raw(switch.variable()).as_deref() {
+            None => Ok(None),
+            Some("on") => Ok(Some(true)),
+            Some("off") => Ok(Some(false)),
+            Some(other) => Err(format!(
+                "{}: {other:?} is neither unset, \"on\" nor \"off\"",
+                switch.variable()
+            )),
+        };
         Ok(Self {
             guests: raw("BAYLEE_GUEST_CAP")
                 .map(|cap| crate::guest_cap(Some(&cap)))
@@ -221,19 +242,11 @@ impl Given {
                 crate::wsticket::lifetime_from_env(Some(secs), usual)
                     .map(|grace| u32::try_from(grace.as_secs()).unwrap_or(u32::MAX))
             })?,
-            chat: match raw(Switch::Chat.variable()).as_deref() {
-                None => None,
-                Some("on") => Some(true),
-                Some("off") => Some(false),
-                Some(other) => {
-                    return Err(format!(
-                        "BAYLEE_SOCIAL: {other:?} is neither unset, \"on\" nor \"off\""
-                    ));
-                }
-            },
+            chat: on_or_off(Switch::Chat)?,
             card_table: raw(Switch::CardTable.variable())
                 .map(|word| !word.eq_ignore_ascii_case("off")),
             ban_lists: raw(Switch::BanLists.variable()).map(|word| word != "off"),
+            call_relay: on_or_off(Switch::CallRelay)?,
         })
     }
 }
@@ -312,7 +325,9 @@ impl Settings {
             Limit::ReportsAnHour => given.reports.map(Into::into),
             Limit::ReconnectSecs => given.reconnect.map(Into::into),
             Limit::RoomGraceSecs => given.grace.map(Into::into),
-            Limit::TablesAPlayer | Limit::AiSeatsAPlayer | Limit::Tables => None,
+            Limit::TablesAPlayer | Limit::AiSeatsAPlayer | Limit::Tables | Limit::RelayedCalls => {
+                None
+            }
         }
     }
 
@@ -365,6 +380,7 @@ impl Settings {
             Switch::Chat => self.given.chat,
             Switch::CardTable => self.given.card_table,
             Switch::BanLists => self.given.ban_lists,
+            Switch::CallRelay => self.given.call_relay,
         };
         if let Some(is) = given {
             return Stands { is, locked: true };
@@ -499,6 +515,7 @@ mod tests {
             ("BAYLEE_RECONNECT_SECS", "5"),
             ("BAYLEE_ROOM_GRACE_SECS", "601"),
             ("BAYLEE_SOCIAL", "maybe"),
+            ("BAYLEE_CALL_RELAY", "no"),
         ] {
             let why = read(name, typo).expect_err(name);
             assert!(why.contains(name), "{why}");

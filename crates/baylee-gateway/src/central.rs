@@ -17,6 +17,7 @@ use serde::Deserialize;
 use std::{io::Read, sync::Arc, time::Duration};
 use zeroize::Zeroizing;
 
+mod calls;
 mod challenges;
 mod link;
 mod place;
@@ -28,6 +29,9 @@ mod tokenfile;
 mod transport;
 mod trust;
 mod webplay;
+pub(crate) use calls::{
+    Calls, MOST as MOST_CALLS, USUAL as USUAL_CALLS, routes as call_routes, spawn as spawn_calls,
+};
 pub(crate) use link::{console_routes, restore};
 pub(crate) use routes::{Word, orders, proves, router};
 pub(crate) use sync::spawn as spawn_sync;

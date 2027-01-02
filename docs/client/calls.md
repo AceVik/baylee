@@ -129,9 +129,14 @@ Three crates carry a call, each testable without the one above it:
 | `baylee-client`, `social/exchange/` | The account: it seals a call's letters for the friend's devices, sends and fetches them through Central on a thread of its own, and passes on what the player chose |
 
 The letters of a call are sealed like chat messages. Central keeps one for at
-most 45 seconds and cannot read it. Who stands in the way of a direct line gets
-the call through Central's relay, which sees sealed packets only. Neither side's
-address leaves its device before the call is taken.
+most 45 seconds and cannot read it. Two who find no direct line talk over a
+gateway, which sees sealed packets only ([the parts of a
+call](../architecture.md#calls)). Central names up to two. The client takes the
+first and keeps the second for when the first gives no place, does not answer or
+falls silent; the other end follows by itself. It asks for them again when none
+is left, and every few minutes while the call needs one. To the player this is
+"through the server", whichever it is. Neither side's address leaves its device
+before the call is taken.
 
 **How a picture goes.** `baylee-camera` gives the newest picture of a camera.
 `baylee-video` codes it with the machine's own chip, AV1 before H.265 before

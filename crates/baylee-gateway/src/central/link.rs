@@ -405,6 +405,7 @@ pub(super) async fn link_with(state: &Shared, token: &Token, actor: &str) -> Res
             crate::sessions::Live::is_central,
             crate::sessions::Ended::Revoked,
         );
+        state.calls.end_all();
     }
     tracing::info!(
         target: "baylee_gateway::audit",
@@ -481,6 +482,7 @@ async fn remove(
         crate::sessions::Live::is_central,
         crate::sessions::Ended::Revoked,
     );
+    state.calls.end_all();
     tracing::info!(
         target: "baylee_gateway::audit",
         admin = %by.admin,

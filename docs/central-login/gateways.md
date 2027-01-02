@@ -179,6 +179,12 @@ missed numbers Central no longer holds, it ends every Central session it holds, 
 clients present fresh tokens, which Central gives only to live sessions. With no
 catch-up at all, a session ends when its token does: an hour at most.
 
+**A call's ticket** is a third kind of JWT beside the gateway token and the
+revocation (`baylee-call+jwt`, ten minutes at most), and is checked like them.
+It signs nobody in, and a gateway token opens no call. Its `sid` is its own; the
+revocations above carry it when the friendship or the session behind it ends,
+and the place at [the relay](../architecture.md#calls) ends with it.
+
 **Which origins a token may name.** A registered gateway's is the `origin` it was
 told; the official gateway's are its compiled origins and any `origin` its bridge file
 names. In development, where the port is known only once bound, a gateway also takes

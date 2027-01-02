@@ -677,10 +677,11 @@ fn end_sessions(book: &sessions::Book, sids: &[String]) {
     }
 }
 
-/// Applies a message that was taken: its sessions end now, and a gap sets the
-/// catch-up going.
-pub(super) fn ended(book: &sessions::Book, bridge: &Bridge, applied: &super::trust::Applied) {
-    end_sessions(book, &applied.sids);
+/// Applies a message that was taken: its sessions and its places in calls end
+/// now, and a gap sets the catch-up going.
+pub(super) fn ended(state: &Shared, bridge: &Bridge, applied: &super::trust::Applied) {
+    end_sessions(&state.sessions, &applied.sids);
+    state.calls.ended(&applied.sids);
     if applied.gap {
         bridge.sync.notify_one();
     }
@@ -694,9 +695,9 @@ pub(super) fn ended(book: &sessions::Book, bridge: &Bridge, applied: &super::tru
 /// @summary Take a revocation from Baylee Central
 /// @description Anyone can reach this, so nothing is taken but a message
 /// signed by Central's keys, for this gateway, unexpired and not taken before.
-/// It names only `sid`s, and those sessions' sockets close at once. Nothing
-/// here is needed for a revocation to arrive: the gateway also catches up on
-/// its own.
+/// It names only `sid`s, and those sessions' sockets close at once, as do their
+/// places in calls. Nothing here is needed for a revocation to arrive: the
+/// gateway also catches up on its own.
 /// @tag Central
 /// @security none
 /// @return 204: "Taken, or taken before"
@@ -731,7 +732,7 @@ async fn invalidate(
     }
     match taken {
         Ok(applied) => {
-            ended(&state.sessions, &bridge, &applied);
+            ended(&state, &bridge, &applied);
             StatusCode::NO_CONTENT
         }
         Err(Refused::Replayed) => StatusCode::NO_CONTENT,

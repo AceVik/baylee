@@ -117,6 +117,8 @@ pub(super) struct AppState {
     /// refresh verify a signature here, for whoever sends one. Generous, since
     /// a household or a LAN party shares an address.
     pub(super) token_limiter: auth::RateLimiter,
+    /// The calls passed on here whose two ends do not reach each other.
+    pub(super) calls: crate::central::Calls,
     /// How many codes of a browser's sign-in are carried to Central, and for
     /// whom.
     pub(super) code_door: crate::central::CodeDoor,

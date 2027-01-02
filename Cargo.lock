@@ -2815,6 +2815,7 @@ dependencies = [
  "baylee-world-protocol",
  "bytes",
  "central-api",
+ "central-call-relay",
  "central-crypto",
  "central-http",
  "central-identity",
@@ -5594,6 +5595,24 @@ dependencies = [
  "sha2 0.11.3",
  "url",
  "zeroize",
+]
+
+[[package]]
+name = "central-call-relay"
+version = "0.1.0"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=9b8eaf0b5b9951ba39b0b03fe8da5fb168cc500d#9b8eaf0b5b9951ba39b0b03fe8da5fb168cc500d"
+dependencies = [
+ "base64 0.23.1",
+ "central-api",
+ "central-crypto",
+ "getrandom 0.4.4",
+ "http",
+ "hyper",
+ "hyper-util",
+ "libc",
+ "sha1 0.11.0",
+ "socket2",
+ "tokio",
 ]
 
 [[package]]

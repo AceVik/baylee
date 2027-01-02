@@ -78,7 +78,9 @@ pub(crate) struct ManageLimit {
     /// `ai_seats_a_player` (AI players at the tables one hosts), `guests` (at
     /// once), `reports_an_hour` (bug reports a player may send),
     /// `reconnect_secs` (how long a lost player is waited for),
-    /// `room_grace_secs` (how long a room keeps a lost player's chair).
+    /// `room_grace_secs` (how long a room keeps a lost player's chair),
+    /// `relayed_calls` (calls whose ends do not reach each other, passed on
+    /// here at once).
     key: &'static str,
     /// @description What it is; `null` for no bound, which only the operator
     /// can say.
@@ -117,7 +119,8 @@ pub(crate) struct ManageSetBy {
 pub(crate) struct ManageSwitch {
     /// @description Which: `chat` (friends and chat), `card_table` (the
     /// gateway reads the card table anew by itself), `ban_lists` (it reads the
-    /// Highlander council's list by itself).
+    /// Highlander council's list by itself), `call_relay` (it passes calls on
+    /// whose ends do not reach each other).
     key: &'static str,
     /// @description Whether it is on.
     on: bool,
@@ -238,6 +241,7 @@ async fn settings(State(state): State<Shared>) -> Result<Json<ManageSettings>, R
             now: match limit {
                 Limit::Guests => Some(guests),
                 Limit::Tables => Some(tables),
+                Limit::RelayedCalls => Some(state.calls.sums().rooms as u64),
                 _ => None,
             },
         }
@@ -314,7 +318,7 @@ pub(super) async fn switch(state: &Shared, switch: &str, to: &str, by: &By) -> R
     match switch {
         Switch::Chat => state.social.turn(to),
         // Read at the next look.
-        Switch::CardTable | Switch::BanLists => {}
+        Switch::CardTable | Switch::BanLists | Switch::CallRelay => {}
     }
     Ok(())
 }
