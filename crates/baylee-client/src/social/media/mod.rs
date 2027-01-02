@@ -39,7 +39,7 @@ use worker::{Done, Flight, Reel, Work};
 pub(super) use draw::{caption, place};
 pub(super) use input::{Press, paste, question};
 pub(super) use viewer::build as view;
-pub use worker::helper_if_asked;
+pub use worker::{FLAG, helper_if_asked};
 
 use film::film_image;
 

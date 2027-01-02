@@ -10,7 +10,7 @@
 
 use baylee_client::console::CONSOLE_ARG;
 use baylee_client::lobby::auto_login::AUTO_LOGIN_ENV_ARG;
-use baylee_client::{cosmetic_frames, portraits};
+use baylee_client::{cosmetic_frames, portraits, social};
 use baylee_client_core::resume::RESUME_ARG;
 use baylee_update::question::{self, Question};
 use baylee_update::{link, relaunch};
@@ -89,7 +89,13 @@ fn is_a_helper(args: &[OsString]) -> bool {
         Some(CHECK_LOCAL_ENGINE) => args.len() == 1,
         Some(MCP_DEV) => cfg!(feature = "dev-control"),
         Some(relaunch::FLAG) => args.len() == 2 && relaunch::asked(args).is_some(),
-        Some(first) => [MCP_SEAT, portraits::helper::FLAG, cosmetic_frames::FLAG].contains(&first),
+        Some(first) => [
+            MCP_SEAT,
+            portraits::helper::FLAG,
+            cosmetic_frames::FLAG,
+            social::PICTURE_FLAG,
+        ]
+        .contains(&first),
         None => false,
     }
 }
@@ -282,6 +288,7 @@ mod tests {
             &["--console", "--mcp-seat", "seat.1.2"],
             &["--resume", "--picture-frames"],
             &["--resume", "--cosmetic-frames"],
+            &["--resume", "--chat-picture"],
             &["--baylee-relaunch"],
             &["--baylee-relaunch", "not json"],
         ] {

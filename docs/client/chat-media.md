@@ -47,7 +47,7 @@ message's size, frames and duration call for and wants the same bytes. A file
 that fails for now offers another try.
 
 A moving picture plays in its line while it is on the glass, at most three at
-once, and rests while the window is in the background. With reduced motion
+once, and rests while the window is covered or minimised. With reduced motion
 the lines show the first frame, and it plays when you open it.
 
 Press a picture and it has the whole window. The wheel, two fingers and a

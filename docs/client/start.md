@@ -20,6 +20,7 @@ over the list:
   `--resume` (`restart.md` §"Restarting into an update"). As the first argument,
   `--mcp-seat`, a `dev-control` build's `--mcp-dev`, `--check-local-engine` and
   the client's own helpers (`--picture-frames`, `--cosmetic-frames`,
+  `--chat-picture`,
   `--baylee-relaunch`) make the process something other than the game.
 - What a system may add by itself is passed over, since nobody typed it and
   nobody would see why the game did not start: an empty argument, a placeholder

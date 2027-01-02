@@ -89,3 +89,6 @@ pub(super) use native::apart;
 pub(super) use native::{Reel, whole};
 
 pub use native::helper_if_asked;
+
+/// Starts this executable again as the process that reads picture files.
+pub const FLAG: &str = "--chat-picture";

@@ -5,7 +5,6 @@ use bevy::{
     asset::RenderAssetUsages,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
-    window::PrimaryWindow,
 };
 
 /// One frame for the graphics memory alone. Frames of the same size go into
@@ -64,7 +63,7 @@ impl Files {
 pub(super) fn play(
     time: Res<Time<Real>>,
     prefs: Option<Res<crate::prefs::Prefs>>,
-    windows: Query<&Window, With<PrimaryWindow>>,
+    watch: Option<Res<crate::quality::Watch>>,
     mut host: ResMut<SocialHost>,
     images: Option<ResMut<Assets<Image>>>,
 ) {
@@ -73,8 +72,9 @@ pub(super) fn play(
         return;
     };
     let files = &mut host.files;
-    // Nobody looks at a window in the background, and it costs battery.
-    if windows.iter().next().is_some_and(|w| !w.focused) {
+    // Beside another window they play on. Covered or minimised they would
+    // only cost battery.
+    if watch.is_some_and(|watch| watch.hidden()) {
         files.seen.clear();
         return;
     }

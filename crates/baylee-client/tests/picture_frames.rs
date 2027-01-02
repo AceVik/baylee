@@ -1,5 +1,5 @@
-//! Animated portraits and cosmetics decoded by the real client executable
-//! started as a decoder. The parent bounds the file and reads the frames.
+//! Portraits, cosmetics and chat pictures read by the real client executable
+//! started again as a helper. The parent bounds the file and reads the frames.
 
 use std::process::Command;
 
@@ -117,4 +117,71 @@ fn cosmetic_frames_repeat_on_demand_and_exit_at_eof() {
     }
     assert_eq!(frame::read(&mut frames, bytes).unwrap(), first);
     assert!(frames.is_empty());
+}
+
+/// One order and one file for the helper of the chat, and everything it says.
+fn chat_helper(order: &serde_json::Value, file: &[u8]) -> (bool, Vec<u8>) {
+    use std::io::Write as _;
+    use std::process::Stdio;
+
+    let mut command = Command::new(env!("CARGO_BIN_EXE_baylee-client"));
+    command
+        .arg(baylee_client::social::PICTURE_FLAG)
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        command.env("SystemRoot", root);
+    }
+    let mut child = command.spawn().expect("a helper");
+    {
+        let mut input = child.stdin.take().unwrap();
+        for part in [order.to_string().as_bytes(), file] {
+            let length = u32::try_from(part.len()).unwrap();
+            input.write_all(&length.to_be_bytes()).unwrap();
+            input.write_all(part).unwrap();
+        }
+    }
+    let result = child.wait_with_output().unwrap();
+    (result.status.success(), result.stdout)
+}
+
+/// The unit tests run the same reader on a thread. Here the executable has to
+/// take its own flag, which its list of arguments once did not know.
+#[test]
+fn the_client_makes_a_chat_picture_in_a_child_of_its_own() {
+    let size = (96, 64);
+    let drawn = image::RgbaImage::from_fn(size.0, size.1, |x, y| {
+        let [x, y] = [x, y].map(|n| u8::try_from(n * 2).unwrap());
+        image::Rgba([x, y, 120, 255])
+    });
+    let mut png = std::io::Cursor::new(Vec::new());
+    drawn.write_to(&mut png, image::ImageFormat::Png).unwrap();
+
+    let order = serde_json::json!({ "Make": {
+        "cut": { "x": 0, "y": 0, "w": size.0, "h": size.1, "turns": 0 },
+        "limit": 1 << 20,
+    }});
+    let (ended_well, said) = chat_helper(&order, png.get_ref());
+    assert!(ended_well);
+    // Hundredths of the work, the mark of a finished picture, its small
+    // preview and the file behind its length.
+    let done = said
+        .iter()
+        .position(|byte| *byte == 200)
+        .expect("a picture");
+    assert!(said[..done].iter().all(|percent| *percent <= 100));
+    let file = &said[done + 1 + 36..];
+    let (length, file) = file.split_first_chunk::<4>().unwrap();
+    assert_eq!(u32::from_be_bytes(*length) as usize, file.len());
+    baylee_avif::picture::file::Picture::ours(file, size, 1, 0).expect("a picture of ours");
+}
+
+#[test]
+fn the_chat_s_helper_refuses_what_is_no_picture() {
+    let (ended_well, said) = chat_helper(&serde_json::json!("Open"), b"<svg onload='x'/>");
+    assert!(!ended_well);
+    assert!(said.is_empty());
 }

@@ -741,6 +741,11 @@ impl Files {
             Node {
                 // Two signs stay side by side. The shapes may need two lines.
                 flex_shrink: if page.crop { 1. } else { 0. },
+                flex_wrap: if page.crop {
+                    FlexWrap::Wrap
+                } else {
+                    FlexWrap::NoWrap
+                },
                 ..flow(JustifyContent::FlexStart, 0.)
             },
         );

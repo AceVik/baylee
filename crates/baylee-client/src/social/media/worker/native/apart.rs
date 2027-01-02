@@ -16,7 +16,10 @@
 //! friend's client would use.
 
 use super::source;
-use crate::social::media::pictures::{Cut, within};
+use crate::social::media::{
+    pictures::{Cut, within},
+    worker::FLAG,
+};
 use baylee_avif::picture::{
     Film, MAX_MOVING_SIDE, MAX_SIDE,
     encode::{self, Work},
@@ -29,8 +32,6 @@ use std::io::{self, Read, Write};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-/// The flag that starts this executable for it.
-pub(crate) const FLAG: &str = "--chat-picture";
 /// The most an order has.
 const MOST_ORDER: usize = 1024;
 /// The most a file has, a player's own included.
