@@ -4439,6 +4439,11 @@ components:
         refusal:
           $ref: "#/components/schemas/WireRefusal"
           description: "Why, for a client to say in its own words (`docs/protocol/connecting.md` §\"Refusals\"): only on a refusal that has a stable reason."
+        unplayable:
+          type: array
+          items:
+            $ref: "#/components/schemas/Unplayable"
+          description: "The cards a deck was turned away for because this gateway cannot play them, each once: only on a route that seats a deck (`unplayable.rs`)."
       required:
       - error
       description: "A refusal: one English sentence in `error`, and the parts a client words itself where a refusal has them."
@@ -6297,6 +6302,22 @@ components:
       - markdown
       additionalProperties: false
       description: One language of a version an admin publishes.
+    Unplayable:
+      type: object
+      properties:
+        index:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Its registry index, as `/pool` has it.
+        name:
+          type: string
+          description: Its English name.
+      required:
+      - index
+      - name
+      description: A card no game on this gateway takes, in a deck that was refused for it.
     WireRefusal:
       type: object
       description: >-

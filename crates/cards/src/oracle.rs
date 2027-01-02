@@ -14,13 +14,27 @@
 
 use baylee_core::ids::CardIndex;
 
-/// One face's English Oracle text, if the pool has the card and the face.
+/// One face's English Oracle text, if the card has the face. Of a card
+/// without a definition the table holds nothing ([`crate::unbuilt`]).
 #[must_use]
 pub fn face(card: CardIndex, face: usize) -> Option<&'static str> {
     crate::generated_oracle::ORACLE
         .get(card.get() as usize)?
         .get(face)
         .copied()
+}
+
+/// The English text of every face of a card, playable or not
+/// ([`crate::unbuilt`]), joined as the catalog joins them: for telling how
+/// alike two cards are.
+#[must_use]
+pub fn words(card: CardIndex) -> String {
+    if let Some(card) = crate::unbuilt::by_index(card) {
+        return card.text();
+    }
+    crate::generated_oracle::ORACLE
+        .get(card.get() as usize)
+        .map_or_else(String::new, |faces| faces.join("\n//\n"))
 }
 
 /// The `line`th sentence of one face's English Oracle text, split the way

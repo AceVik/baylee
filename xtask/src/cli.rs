@@ -97,6 +97,24 @@ pub(crate) enum Cmd {
         #[arg(long, default_value = "data/scryfall-cache")]
         cache: PathBuf,
     },
+    /// Write what is printed on every card this build has no definition for
+    /// (`crates/cards/data/unbuilt.tsv`), from Scryfall: what a player finds,
+    /// sees and keeps in a deck before the card can be played.
+    Unbuilt {
+        /// Report whether the table is what a run would write.
+        #[arg(long)]
+        check: bool,
+        /// Directory for cached Scryfall responses.
+        #[arg(long, default_value = "data/scryfall-cache")]
+        cache: PathBuf,
+    },
+    /// Print the cards still to be written in the order decks wait for them, from
+    /// the lists gateways export (the client's administration, "Wanted cards").
+    Wanted {
+        /// The copied lists, one file each.
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+    },
     /// Rebuild `data/script-index.json` from a local card-script reference
     /// without running full `codegen`.
     ScriptIndex {

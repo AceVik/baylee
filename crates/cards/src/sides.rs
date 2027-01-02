@@ -37,6 +37,7 @@
 use crate::generated_sides::{
     BACK_IMAGE, BONUS, DOUBLE_FACED, MYTHIC, RARE, SPECIAL, TURNS, UNCOMMON,
 };
+use crate::unbuilt;
 use baylee_core::ids::CardIndex;
 
 /// Whether Scryfall serves a second picture for this card's pinned printing.
@@ -46,6 +47,7 @@ use baylee_core::ids::CardIndex;
 #[must_use]
 pub fn has_back_image(index: CardIndex) -> bool {
     BACK_IMAGE.binary_search(&index).is_ok()
+        || unbuilt::by_index(index).is_some_and(|card| card.back_image)
 }
 
 /// Whether this is a double-faced card in the sense CR 712.1 gives the words.
@@ -55,6 +57,7 @@ pub fn has_back_image(index: CardIndex) -> bool {
 #[must_use]
 pub fn double_faced(index: CardIndex) -> bool {
     DOUBLE_FACED.binary_search(&index).is_ok()
+        || unbuilt::by_index(index).is_some_and(|card| card.double_faced)
 }
 
 /// How each face's picture is turned to be read, in quarter turns clockwise
@@ -69,10 +72,14 @@ pub fn double_faced(index: CardIndex) -> bool {
 pub fn quarter_turns(index: CardIndex) -> &'static [u8] {
     TURNS
         .binary_search_by_key(&index, |(card, _)| *card)
-        .map_or(&[], |at| TURNS[at].1)
+        .map_or_else(
+            |_| unbuilt::by_index(index).map_or(&[][..], |card| card.turns),
+            |at| TURNS[at].1,
+        )
 }
 
-/// The rarity of this card's reference printing, if the card is in the compiled pool.
+/// The rarity of this card's reference printing, for every card [`crate::known`]
+/// answers for.
 #[must_use]
 pub fn rarity(index: CardIndex) -> Option<baylee_cardtext::Rarity> {
     if MYTHIC.binary_search(&index).is_ok() {
@@ -88,7 +95,7 @@ pub fn rarity(index: CardIndex) -> Option<baylee_cardtext::Rarity> {
     } else if crate::by_index(index).is_some() {
         Some(baylee_cardtext::Rarity::Common)
     } else {
-        None
+        unbuilt::by_index(index).map(|card| card.rarity)
     }
 }
 

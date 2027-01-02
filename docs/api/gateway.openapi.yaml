@@ -947,7 +947,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
-          description: The room has started or the deck does not meet its rules
+          description: >-
+            The room has started or the deck does not meet its rules or holds a card that
+            cannot be played
           content:
             application/json:
               schema:
@@ -5744,6 +5746,88 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  /manage/cards/wanted:
+    get:
+      summary: The cards the stored decks wait for, for a gateway's administrator
+      description: |-
+        Every card that lies in a stored deck and that no game takes
+        yet: in how many decks, of how many accounts and in which formats, those most
+        accounts wait for first, 500 a page. Sums alone: no account, no deck and no
+        title is in it. Decks an account keeps at Baylee Central are not stored here
+        and not counted. Counted at most once every ten minutes. A read is not logged.
+      operationId: manage_wanted_cards
+      tags:
+      - Administration
+      parameters:
+      - name: offset
+        in: query
+        required: false
+        description: "How many to leave out from the first: at most 100000."
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManageWanted"
+        "400":
+          description: An offset over 100000
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "500":
+          description: It could not be counted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: |-
+            - It is still being counted: ask again after `Retry-After` seconds
+            - The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   /manage/overview:
     get:
       summary: A gateway's counts, for its administrator
@@ -6131,11 +6215,11 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
   /pool:
     get:
-      summary: Every card a deck may be built from
+      summary: Every card a deck may hold
       description: |-
-        The whole compiled card pool, sent at once: each card's
-        registry index (what a deck line resolves to), its printed
-        characteristics, whether this build plays it (`coverage`), and the
+        Every real card, sent at once: each card's registry index
+        (what a deck line resolves to), its printed characteristics, whether this
+        build plays it (`coverage`; the cards it does not play come last), and the
         catalog's names and rules text in `lang` when this gateway has a
         catalog, English field by field otherwise. A catalog that is down costs
         the text, never the answer. For a signed-in session, a guest's included.
@@ -6232,7 +6316,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "404":
-          description: No such card in this build's pool
+          description: No such card
           content:
             application/json:
               schema:
@@ -16266,6 +16350,21 @@ components:
       - superseded_at
       - current
       description: A state a deck no longer holds.
+    DeckSum:
+      type: object
+      properties:
+        decks:
+          type: integer
+          format: int64
+          description: The decks.
+        accounts:
+          type: integer
+          format: int64
+          description: The accounts they belong to.
+      required:
+      - decks
+      - accounts
+      description: So many decks of so many accounts.
     DeckUpdated:
       type: object
       properties:
@@ -17391,6 +17490,11 @@ components:
         refusal:
           $ref: "#/components/schemas/WireRefusal"
           description: "Why, for a client to say in its own words (`docs/protocol/connecting.md` §\"Refusals\"): only on a refusal that has a stable reason."
+        unplayable:
+          type: array
+          items:
+            $ref: "#/components/schemas/Unplayable"
+          description: "The cards a deck was turned away for because this gateway cannot play them, each once: only on a route that seats a deck (`unplayable.rs`)."
       required:
       - error
       description: "A refusal: one English sentence in `error`, and the parts a client words itself where a refusal has them."
@@ -17832,6 +17936,25 @@ components:
       - format
       additionalProperties: false
       description: A format the table admits, with bans of its own where they are not the table's.
+    FormatSum:
+      type: object
+      properties:
+        format:
+          type: string
+          description: Scryfall's key.
+        decks:
+          type: integer
+          format: int64
+          description: The decks.
+        accounts:
+          type: integer
+          format: int64
+          description: The accounts they belong to.
+      required:
+      - format
+      - decks
+      - accounts
+      description: One format's share.
     FormatTerms:
       type: object
       properties:
@@ -21767,6 +21890,36 @@ components:
       - what
       - until
       description: An order that starts programs anew and waits for running games.
+    ManageWanted:
+      type: object
+      properties:
+        at:
+          type: string
+          description: This gateway's clock when it counted.
+          format: date-time
+        stored:
+          $ref: "#/components/schemas/DeckSum"
+          description: The decks stored on this gateway.
+        waiting:
+          $ref: "#/components/schemas/DeckSum"
+          description: Those of them with at least one such card.
+        cards:
+          type: array
+          items:
+            $ref: "#/components/schemas/WantedCard"
+          description: At most 500, those most accounts wait for first.
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How many the list has.
+      required:
+      - at
+      - stored
+      - waiting
+      - cards
+      - total
+      description: "`GET /manage/cards/wanted`."
     MatComposition:
       type: object
       additionalProperties: false
@@ -23091,7 +23244,7 @@ components:
           type: integer
           format: int64
           minimum: 0
-          description: How many cards the pool holds, which is how many rows follow.
+          description: How many rows follow.
         pool_hash:
           type: string
           description: >-
@@ -23103,16 +23256,23 @@ components:
         has_text:
           type: boolean
           description: "Whether rules text came with the rows: `false` without a catalog, or while it is down."
+        keeps_unplayable:
+          type: boolean
+          description: >-
+            Whether this gateway keeps a deck that holds cards it cannot play (`coverage`
+            of `partial` or `unimplemented`). Such a deck is stored, listed and shared like
+            any other, and no table takes it. Absent from a gateway that refuses to store one.
         cards:
           type: array
           items:
             $ref: "#/components/schemas/PoolCard"
-          description: Every card a deck may be built from, one row per card.
+          description: "Every real card, one row per card: the ones this gateway plays, then the ones it does not (`coverage`)."
       required:
       - total
       - pool_hash
       - lang
       - has_text
+      - keeps_unplayable
       - cards
       description: The answer to `GET /pool`.
     PoolCard:
@@ -23186,6 +23346,14 @@ components:
           description: >-
             Why a `partial` card is only partly there, in its author's words; `null` for
             every other card.
+        never:
+          type: string
+          description: "Why an `unimplemented` card will stay one: `dexterity` (played with the hands), `subgame`, `unset` (printed for fun, outside the rules) or `digital` (only ever released for online play). Left out for a card that may still come."
+          enum:
+          - dexterity
+          - subgame
+          - unset
+          - digital
         commander:
           type: boolean
           description: Whether the card may lead a commander deck.
@@ -24036,6 +24204,14 @@ components:
           minimum: 0
           maximum: 4294967295
           description: The first card whose rules this gateway cannot fully play, by registry index.
+        unplayable:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 0
+            maximum: 4294967295
+          description: "Every card of the deck this gateway cannot play, each once, by registry index: what its player has to replace."
         reason:
           type:
           - string
@@ -26689,6 +26865,22 @@ components:
       - more_players
       - more_tables
       description: What an answer does not list, counted.
+    Unplayable:
+      type: object
+      properties:
+        index:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Its registry index, as `/pool` has it.
+        name:
+          type: string
+          description: Its English name.
+      required:
+      - index
+      - name
+      description: A card no game on this gateway takes, in a deck that was refused for it.
     UpkeepNow:
       type: object
       properties:
@@ -26804,6 +26996,67 @@ components:
       required:
       - seat
       - waited_ms
+    WantedCard:
+      type: object
+      properties:
+        card:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Its `CardIndex`.
+        name:
+          type: string
+          description: Its English name.
+        set:
+          type: string
+          description: The set it was first printed in.
+        oracle_id:
+          type: string
+          description: Scryfall's id of the card, whatever its printing.
+          format: uuid
+        coverage:
+          type: string
+          description: How far this gateway's build plays it.
+          enum:
+          - partial
+          - unimplemented
+          - absent
+        never:
+          type:
+          - string
+          - "null"
+          description: Why it stays out; `null` where it can still be written.
+          enum:
+          - dexterity
+          - subgame
+          - unset
+          - digital
+          - null
+        decks:
+          type: integer
+          format: int64
+          description: The decks it is in.
+        accounts:
+          type: integer
+          format: int64
+          description: The accounts they belong to.
+        formats:
+          type: array
+          items:
+            $ref: "#/components/schemas/FormatSum"
+          description: The same for each format it is played in, those most accounts play it in first.
+      required:
+      - card
+      - name
+      - set
+      - oracle_id
+      - coverage
+      - never
+      - decks
+      - accounts
+      - formats
+      description: A card that lies in a deck and that no game takes yet.
     WatchGrant:
       type: object
       properties:

@@ -341,10 +341,12 @@ codegen --hold-back "<card>" --hold-back-reason "<review finding>" [--check]
 codegen --hold-back-file <names.txt> --hold-back-reason "<review finding>" [--check]
 validate
 ledger [--check]                  # assign CardIndex; --check writes nothing
+unbuilt [--check] [--cache <dir>]  # the facts of every card with no file (docs/cards/card-identity.md); after the ledger grows
 adopt --name "<card>"             # hand-own a generated card
 refresh-oracle
 scryfall-cache                    # fill the payload cache for the pool (bulk)
 scryfall-cache --names <names.txt>   # exactly these cards, in the pool or not (bulk first)
+wanted <export.tsv>…               # the cards to write next, by how many accounts wait for them
 explain --name "<card>" [--blockers]
 batch --count 25 [--dry-run]
 batch --card "<card>" [--card "<card>"] [--dry-run | --check]
@@ -366,6 +368,11 @@ dev-table --seats 4 --ai sharp [--play] [--teams 1,1,2] [--bridge house|scripted
 - `scryfall-cache --names <names.txt>`: one name per line (`A // B` or the front face, filed under the whole name; `#` comments), for cards on their way into the pool. It leaves held payloads alone, asks singly only for what the feed lacks and by exact name only, and lists the names Scryfall does not know at the end (exit 0). A failed download or a refusing API ends the run non-zero; run it again later.
 - `data/scryfall-cache` (`--cache` default) is gitignored; copy it into a fresh worktree or codegen fails at the lines stage.
 - Never run full `codegen` without the corpus: it rewrites every machine-owned card as a stub. `--tables` regenerates the four compiled-pool tables after a hand-edited card or a `baylee_cards_codegen::lines` change. A newly added hand-owned card first needs `--registry`: it reconciles placement, the card module list and registry, and preserves every existing implementation. Rebuild and run `--tables` afterwards so the compiled-pool tables include the new card.
+- `wanted` takes the lists an administrator copies from "Wanted cards" in the
+  client (`docs/client-lobby/admin.md`), adds several gateways up and prints one
+  list without what this checkout plays by now: Oracle id, name, set, accounts,
+  decks, and why the card is held back or read in part, where that is known.
+  Its names go into `batch --card`.
 - `batch --count N` measures the current reader's reach and selects eligible
   paper admissions in ledger order. `batch --card "<card>"` takes an explicit
   selection. The admission pass renders those sources, adds their pool and

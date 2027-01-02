@@ -274,8 +274,8 @@ pub enum Standing {
 pub struct Report {
     /// Everything that makes the deck illegal, shape first, then by card.
     pub problems: Vec<Problem>,
-    /// Cards with no script, once each: a notice and never a legality fault.
-    /// A format-legal deck may hold one.
+    /// Cards this build cannot play, once each: a notice and never a legality
+    /// fault. A format-legal deck may hold one, and is kept; no game takes it.
     pub unscripted: Vec<u32>,
     /// What could not be asked.
     pub unchecked: Unchecked,
@@ -413,6 +413,10 @@ pub struct RankedCheck {
     /// @description The first card whose rules this gateway cannot fully play,
     /// by registry index.
     pub incomplete: Option<u32>,
+    /// @description Every card of the deck this gateway cannot play, each
+    /// once, by registry index: what its player has to replace.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unplayable: Vec<u32>,
     /// @description Why it is not taken, as one English sentence.
     pub reason: Option<String>,
 }

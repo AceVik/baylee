@@ -91,6 +91,7 @@ mod tables;
 mod today;
 pub(crate) mod updates;
 pub(crate) mod upkeep;
+mod wanted;
 
 pub(crate) use games::unsettled;
 
@@ -205,6 +206,7 @@ pub(crate) struct Limits {
 struct Sums {
     statistics: Counts<u16, statistics::ManageStatistics>,
     cards: Counts<u16, card_use::Table>,
+    wanted: Counts<(), wanted::Table>,
     balance: Counts<(u16, bool), balance::ManageBalance>,
     people: Counts<u16, people::ManagePeople>,
     connections: Counts<u16, connections::ManageConnections>,
@@ -370,6 +372,7 @@ pub(crate) fn routes(state: &Shared) -> Router {
         .merge(detail::routes())
         .merge(looks::routes())
         .merge(cards::routes())
+        .merge(wanted::routes())
         .merge(configuration::routes())
         .merge(notices::routes())
         .merge(tables::routes())

@@ -106,11 +106,11 @@ impl Language {
     }
 }
 
-/// The pool's cards, by oracle id, sorted, each once.
+/// Every card `/pool` has a row for, by oracle id, sorted, each once.
 pub(crate) fn pool_cards() -> &'static [String] {
     static CARDS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     CARDS.get_or_init(|| {
-        let mut cards: Vec<String> = baylee_cards::pool::rows()
+        let mut cards: Vec<String> = baylee_cards::pool::every_row()
             .iter()
             .map(|c| c.oracle_id.to_owned())
             .filter(|id| !id.is_empty())

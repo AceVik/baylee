@@ -182,7 +182,7 @@ pub fn copies_of(format: &str) -> Option<usize> {
 /// Whether `card` is a basic land, which every shape takes any number of.
 #[must_use]
 pub fn is_basic_land(card: CardIndex) -> bool {
-    crate::by_index(card).is_some_and(is_basic)
+    crate::known(card).is_some_and(is_basic)
 }
 
 fn is_basic(def: &CardDef) -> bool {
@@ -199,7 +199,7 @@ fn is_basic(def: &CardDef) -> bool {
 /// another question, and [`validate`] still asks it.
 #[must_use]
 pub fn copy_limit(shape: Shape, card: CardIndex) -> Option<usize> {
-    crate::by_index(card).map_or(Some(shape.copies()), |def| allowed(shape, def))
+    crate::known(card).map_or(Some(shape.copies()), |def| allowed(shape, def))
 }
 
 /// [`copy_limit`] of a definition in hand.
@@ -217,7 +217,7 @@ fn allowed(shape: Shape, def: &CardDef) -> Option<usize> {
 /// A card's colour identity, as the registry records it (every face's).
 #[must_use]
 pub fn identity(card: CardIndex) -> Option<ColorSet> {
-    crate::by_index(card).map(|def| def.color_identity)
+    crate::known(card).map(|def| def.color_identity)
 }
 
 /// Everything that keeps `main` (the library, leaders not in it) and
@@ -270,7 +270,7 @@ fn shape_problems_at_size(
     };
     let mut problems = Vec::new();
     for card in main.iter().chain(side).chain(leaders) {
-        match crate::by_index(*card) {
+        match crate::known(*card) {
             None => problems.push(Problem::UnknownCard { card: card.get() }),
             Some(def) if crate::is_plane(def) => {
                 problems.push(Problem::NotLegal { card: card.get() });

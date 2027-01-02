@@ -28,10 +28,10 @@ pub struct Digest {
     /// The commanders, in the deck's order, each with the picture the deck
     /// shows it with.
     pub leaders: Vec<Leader>,
-    /// Main-deck cards, counting copies, that this build cannot play: a
-    /// card the registry holds only as a stub (`Coverage::Unimplemented`),
-    /// or one it does not know at all. The sideboard is not counted. Absent
-    /// on the wire when none (WG-3).
+    /// The deck's cards, counting copies and the sideboard, that this build
+    /// cannot play: a real card with no script or only part of one, or a name
+    /// it does not know at all. A deck with any is kept and shown, and turned
+    /// away from every game. Absent on the wire when none (WG-3).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub unplayable: u32,
     /// The picture a deck **without** a commander is shown by: its most

@@ -122,7 +122,7 @@ pub(super) fn illegal(
 /// How `deck` stands in its own format.
 fn legality_of(deck: &Deck, table: Option<&baylee_catalog::PoolFacts>) -> DeckLegality {
     use baylee_cards::formats::{self, Rules, Standing};
-    let Ok(loaded) = crate::routes::loaded_deck(deck) else {
+    let Ok(loaded) = crate::routes::read_deck(deck) else {
         return DeckLegality {
             standing: "unknown",
             problems: Vec::new(),

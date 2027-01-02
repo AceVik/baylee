@@ -59,6 +59,9 @@ pub mod produces;
 pub mod ranked;
 /// Whether a card has a back to show, and whether it is double-faced.
 pub mod sides;
+/// The cards without a definition, as they are printed: for building, showing
+/// and checking a deck, never for a game.
+pub mod unbuilt;
 pub use baylee_cards_base::{filters, generated, generated_tokens, tokens};
 pub use baylee_cards_dsl as dsl;
 
@@ -76,6 +79,22 @@ pub fn by_oracle_id(oracle_id: &str) -> Option<&'static CardDef> {
 #[must_use]
 pub fn by_index(index: CardIndex) -> Option<&'static CardDef> {
     generated::by_index(index).map(mutated)
+}
+
+/// A card's printed definition, also of a card this build cannot play
+/// ([`unbuilt`]). For whoever builds, shows or checks a deck; a game asks
+/// [`by_index`].
+#[must_use]
+pub fn known(index: CardIndex) -> Option<&'static CardDef> {
+    by_index(index).or_else(|| unbuilt::by_index(index).map(|card| &card.def))
+}
+
+/// Whether a game may hold this card: it has a definition that claims every
+/// printed sentence. A card read only in part is a card that plays wrong, so
+/// it counts as not playable, as one without a definition does.
+#[must_use]
+pub fn plays(index: CardIndex) -> bool {
+    by_index(index).is_some_and(CardDef::is_fully_read)
 }
 
 /// The definition a game at rules revision `revision` plays

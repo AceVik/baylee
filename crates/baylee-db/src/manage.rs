@@ -1,13 +1,14 @@
 //! What an administrator asks this gateway's store from the game client
-//! (`docs/protocol/orders.md` §"More of the administration from the client"): its
-//! statistics ([`statistics`]), what became of the cards ([`card_use`]), who
-//! wins ([`balance`]), when people play ([`people`]), how connections held
+//! (`docs/protocol/orders.md` §"More of the administration from the client"):
+//! its statistics ([`statistics`]), what became of the cards ([`card_use`]),
+//! who wins ([`balance`]), when people play ([`people`]), how connections held
 //! ([`connections`]), how the AIs did ([`ai_results`]) and what is played
-//! ([`modes`]), its finished games ([`games`]), its accounts and their bans
-//! ([`players`]), what everybody here was told ([`notices`]), what the
-//! administrators ordered ([`audit`]), what they set ([`settings`]) and tidying
-//! up its tables ([`upkeep`]), what the machine measured and the database says of
-//! itself ([`machine`]), and what went wrong ([`faults`], [`log`]). What was there
+//! ([`modes`]), which missing cards its decks wait for ([`wanted`]), its
+//! finished games ([`games`]), its accounts and their bans ([`players`]), what
+//! everybody here was told ([`notices`]), what the administrators ordered
+//! ([`audit`]), what they set ([`settings`]) and tidying up its tables
+//! ([`upkeep`]), what the machine measured and the database says of itself
+//! ([`machine`]), and what went wrong ([`faults`], [`log`]). What was there
 //! before any of it is filled in behind the running gateway ([`fill`]).
 //!
 //! Nothing here answers with a sign-in name, an address, a session or a deck's
@@ -38,6 +39,7 @@ pub mod settings;
 pub mod statistics;
 pub mod tallies;
 pub mod upkeep;
+pub mod wanted;
 
 /// `to_char` of a `timestamptz` as every answer writes a moment.
 macro_rules! iso {

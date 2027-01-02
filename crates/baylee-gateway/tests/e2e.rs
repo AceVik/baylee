@@ -121,6 +121,7 @@ mod e2e_supervised;
 mod e2e_table_rules;
 mod e2e_terms;
 mod e2e_text;
+mod e2e_unplayable_decks;
 mod e2e_usernames;
 mod e2e_world;
 mod e2e_ws_tickets;

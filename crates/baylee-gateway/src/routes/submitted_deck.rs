@@ -58,7 +58,9 @@ pub(super) async fn chosen(
     let commanders = &body.commanders;
     let leaders = commanders
         .iter()
-        .map(|name| baylee_cards::decks::by_name(name).and_then(baylee_cards::decks::leader_of))
+        .map(|name| {
+            baylee_cards::decks::known_by_name(name).and_then(baylee_cards::decks::leader_of)
+        })
         .collect::<Option<Vec<_>>>()
         .ok_or_else(|| err(StatusCode::BAD_REQUEST, "unknown commander"))?;
     let valid = match leaders.as_slice() {

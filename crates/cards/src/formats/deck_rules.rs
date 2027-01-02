@@ -12,7 +12,7 @@ use baylee_core::ids::CardIndex;
 pub(super) fn definitions(cards: &[CardIndex]) -> Vec<&'static CardDef> {
     cards
         .iter()
-        .filter_map(|card| crate::by_index(*card))
+        .filter_map(|card| crate::known(*card))
         .collect()
 }
 
@@ -46,7 +46,7 @@ pub(super) fn led_limits(limits: Limits, leaders: &[&'static CardDef]) -> Limits
 /// is, the colors circled on a copy included.
 #[must_use]
 pub fn takes_any_identity(leaders: &[CardIndex], card: CardIndex) -> bool {
-    crate::by_index(card).is_some_and(|def| exempt(&definitions(leaders), def))
+    crate::known(card).is_some_and(|def| exempt(&definitions(leaders), def))
 }
 
 /// Whether the colors circled on a copy of `card` (Cryptic Spires) fit a deck

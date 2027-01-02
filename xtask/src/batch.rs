@@ -326,18 +326,26 @@ fn explicit_selection(root: &Path, cards: &[String]) -> anyhow::Result<Vec<Strin
 /// Cards explicitly held back from automated batch selection (`data/held-back.tsv`).
 #[derive(Debug, Default)]
 pub(crate) struct HeldBack {
-    ids: BTreeSet<String>,
-    names: BTreeSet<String>,
+    /// Why, by Oracle id.
+    ids: BTreeMap<String, String>,
+    /// Why, by printed name.
+    names: BTreeMap<String, String>,
 }
 
 impl HeldBack {
     /// Returns `true` when either the row's Oracle id or printed card name is held back.
     pub(crate) fn contains(&self, oracle_id: &str, name: &str) -> bool {
-        self.ids.contains(oracle_id) || self.names.contains(name)
+        self.reason(oracle_id, name).is_some()
+    }
+
+    /// Why it is held back, where it is.
+    pub(crate) fn reason(&self, oracle_id: &str, name: &str) -> Option<&str> {
+        let by_name = || self.names.get(name);
+        self.ids.get(oracle_id).or_else(by_name).map(String::as_str)
     }
 }
 
-fn is_oracle_id(s: &str) -> bool {
+pub(crate) fn is_oracle_id(s: &str) -> bool {
     let mut groups = s.split('-');
     [8usize, 4, 4, 4, 12].into_iter().all(|len| {
         groups.next().is_some_and(|g| {
@@ -366,7 +374,7 @@ pub(crate) fn parse_held_back(text: &str) -> anyhow::Result<HeldBack> {
                     "data/held-back.tsv:{}: empty name or reason",
                     n + 1
                 );
-                out.names.insert(name.to_owned());
+                out.names.insert(name.to_owned(), reason.to_owned());
             }
             [id, name, reason] => {
                 let (id, name, reason) = (id.trim(), name.trim(), reason.trim());
@@ -375,8 +383,8 @@ pub(crate) fn parse_held_back(text: &str) -> anyhow::Result<HeldBack> {
                     "data/held-back.tsv:{}: expected <oracle_id>\\t<name>\\t<reason>",
                     n + 1
                 );
-                out.ids.insert(id.to_owned());
-                out.names.insert(name.to_owned());
+                out.ids.insert(id.to_owned(), reason.to_owned());
+                out.names.insert(name.to_owned(), reason.to_owned());
             }
             _ => anyhow::bail!(
                 "data/held-back.tsv:{}: expected <oracle_id>\\t<name>\\t<reason> or <name>\\t<reason>",

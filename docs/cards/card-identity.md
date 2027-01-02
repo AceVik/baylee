@@ -154,18 +154,18 @@ name in it was already in `baylee-cards` as a `FaceDef::name`.
 reported both as `unknown card`: a name that is no card at all, and a name
 that is a real card this build compiles no `CardDef` for. Not an
 *unimplemented* one — a `Coverage::Unimplemented` stub is a compiled card, has
-a row in this table and resolves; what is missing is the 30 978 with no file
-at all, which is **92 %** of the real cards a player might type. The message
-ruled out the one thing that was true and sent them hunting a typo they had
-not made.
+a row in this table and resolves; what was missing were the cards with no file
+at all. The message ruled out the one thing that was true and sent them hunting
+a typo they had not made.
 
 `baylee_cards_index::row_by_name` is the second lookup, and it is a **second
 function with different semantics** rather than a widening of the first,
 because the pool is what `by_name` is asked about everywhere else. It is
 asked only where the pool has already missed, so a deck that imports cleanly
-never reaches it. `POST /decks` now answers `that card exists but this server
-cannot play it` for the second fact and keeps `unknown card` for the first;
-the deck is refused either way, and only the reason changes.
+never reaches it. Since 0.6.1 a deck may hold a real card with no file
+(§"Cards with no file"), so `POST /decks` asks it only about a card left out on
+purpose: `that card exists but no deck here may hold it`. A name nobody prints
+stays `unknown card`.
 
 Two tiers, because the two tables spell a two-faced card differently — this
 one follows Scryfall (`Sheoldred // The True Scriptures`), the pool names the
@@ -179,9 +179,35 @@ assuming them, and a set that breaks one fails the build with the card in
 hand. Without the second tier, 753 of those 874 would be reported as no card
 at all.
 
-What this does **not** do is make such a card playable: a deck holding one is
-still not legal here. The player is told which problem they have, which is a
-different thing from not having it.
+## Cards with no file
+
+A player brings the deck they own, and it may hold cards nobody has written
+yet. So every real card can be found, put in a deck and looked at, and only a
+game turns it away. `baylee_cards::unbuilt` holds them: a table of names,
+types, costs, colours, text and picture ids (`crates/cards/data/unbuilt.tsv`),
+packed into the build and read into `CardDef`s with
+`Coverage::Unimplemented` and no abilities.
+
+There are two questions, and each has its own function:
+
+- **May a game hold it?** `baylee_cards::by_index` and `all()` know compiled
+  cards only, and `baylee_cards::plays` says which of them are played in full.
+  The engine, the AI and everything that deals cards ask these. None of them
+  can be handed a card with no file.
+- **Is it a card?** `baylee_cards::known` and `decks::known_by_name` answer for
+  both, a compiled definition first. Deck rows, format checks, digests and the
+  builder's pool ask these.
+
+A stored row names a card by its English name and never by a pool index, so
+nothing stored changes on the day the card is written: the next build resolves
+the same name to the compiled card.
+
+`cargo run -p xtask -- unbuilt` writes the table from the ledger and the card data the
+other commands already fetch; `--check` says whether it is current. Run it
+after the ledger grows. A card that has been written since needs no new run: its
+row is passed over. Left out are the nine cards played for ante, cards no deck
+holds (planes, schemes, vanguards, conspiracies, attractions) and the
+rebalanced doubles `A-…`.
 
 ## Who may write what
 

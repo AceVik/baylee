@@ -207,7 +207,7 @@ fn lands(name: &str) -> Value {
 fn led(name: &str) -> Value {
     let leader = baylee_cards::pool::rows()
         .iter()
-        .find(|c| c.commander && c.identity == "G")
+        .find(|c| c.plays() && c.commander && c.identity == "G")
         .map(|c| c.english_name.clone())
         .expect("this pool has a green commander");
     json!({
@@ -881,13 +881,13 @@ fn a_sideboard_card_and_a_commander_count_too() {
 
     let leader = baylee_cards::pool::rows()
         .iter()
-        .find(|c| c.commander && c.identity == "G")
+        .find(|c| c.plays() && c.commander && c.identity == "G")
         .expect("this pool has a green commander")
         .english_name
         .clone();
     let stray = baylee_cards::pool::rows()
         .iter()
-        .find(|c| !c.commander && !c.basic_land && c.identity == "R")
+        .find(|c| c.plays() && !c.commander && !c.basic_land && c.identity == "R")
         .expect("this pool has a red card")
         .english_name
         .clone();

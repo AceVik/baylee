@@ -53,6 +53,25 @@ Writing is the inverse of reading: `Display` on a row produces a string that
 parses back to the same row, and the default finish is not written, so a row
 that said `*N*` comes back plain and means the same thing.
 
+## Cards nobody can play yet
+
+A row may name any real card, also one this build cannot play. The deck is
+read, saved, exported and shared like any other. Three kinds of name are told
+apart:
+
+| Name | In a deck | At a table |
+|---|---|---|
+| a card played in full | yes | yes |
+| a card with no script, or only part of one | yes, marked red | no: the refusal names the deck and every such card |
+| no card at all, or one no deck may hold (ante, planes, schemes) | no: the row is listed for correction | no |
+
+What a card is may change with an update, and what is stored does not: the row
+keeps the English name, and the same name means the playable card from the day
+it is written. Every door to a game asks again
+(`baylee_cards::decks::unplayable`), so a deck cannot pass one check and fail
+the next. The names and facts of the cards with no script are in
+[the table of cards with no file](../cards/card-identity.md#cards-with-no-file).
+
 ## One document, four formats
 
 Every format reads into, and writes from, one `Document`:

@@ -300,7 +300,7 @@ async fn a_mixed_table_seats_a_commander_deck_beside_a_freeform_one() {
     let pool = baylee_cards::pool::rows();
     let leader = pool
         .iter()
-        .find(|c| c.commander && c.identity == "G")
+        .find(|c| c.plays() && c.commander && c.identity == "G")
         .expect("this pool has a green commander");
     let (status, saved) = post(
         port,

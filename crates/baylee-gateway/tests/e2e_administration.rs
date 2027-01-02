@@ -25,6 +25,7 @@ use baylee_client_core::manage::players::{Decks, Person, PlayerPage};
 use baylee_client_core::manage::server::Server;
 use baylee_client_core::manage::statistics::Statistics;
 use baylee_client_core::manage::tables::Tables;
+use baylee_client_core::manage::wanted_cards::{DeckSum, WantedCards};
 use baylee_client_core::manage::{cards, made_up};
 use central_api::wire::GatewayOrder;
 use central_crypto::jwt::OrderClaim;
@@ -63,6 +64,7 @@ fn questions() -> Vec<Question> {
         Question::Blocks { offset: 0 },
         Question::Sets,
         Question::Set { code: "arn".into() },
+        Question::WantedCards { offset: 0 },
         Question::Announcements,
         Question::Tables,
         Question::Server { hours: 24 },
@@ -300,6 +302,9 @@ fn nobody_but_an_administrators_program_comes_in() {
         "/manage/statistics/cards?days=7&list=best",
         "/manage/statistics/cards?days=7&coverage=absent",
         "/manage/statistics/cards?days=7&offset=-1",
+        "/manage/cards/wanted?offset=-1",
+        "/manage/cards/wanted?offset=100001",
+        "/manage/cards/wanted?account=ada",
         "/manage/statistics/balance?days=7&people_only=perhaps",
         "/manage/statistics/people?days=0",
         "/manage/statistics/connections?days=7&player=ada",
@@ -454,6 +459,7 @@ async fn the_answers_are_those_the_page_was_built_from() {
             Question::Player { .. } => made_up::PLAYER,
             Question::PlayerDecks { .. } => made_up::PLAYER_DECKS,
             Question::Cards { .. } => made_up::CARDS,
+            Question::WantedCards { .. } => made_up::WANTED_CARDS,
             Question::Blocks { .. } => made_up::BLOCKS,
             Question::Sets => made_up::SETS,
             Question::Set { .. } => made_up::SET,
@@ -1072,4 +1078,58 @@ fn a_period_is_counted_once_a_minute() {
     std::thread::sleep(Duration::from_millis(1100));
     assert_eq!(at(365), first);
     assert_ne!(at(7), first);
+}
+
+#[test]
+fn the_cards_decks_wait_for_are_counted_and_nobody_is_named() {
+    let house = House::new("administration_wanted");
+    let admin = house.admin();
+    let one = linked(&house.gw, &house.stub, PLAYER);
+    let other = linked(&house.gw, &house.stub, SPECTATOR);
+    let save = |player: &str, deck: Value| {
+        let (status, body) = http(
+            house.port(),
+            "POST",
+            "/decks",
+            Some(player),
+            &deck.to_string(),
+        );
+        assert_eq!(status, 200, "{body}");
+    };
+    // Twice in one deck, in two printings and in the sideboard, is one deck.
+    save(
+        &one,
+        json!({"name": "Ada's secret", "cards": ["2 Chaos Orb", "1 Chaos Orb (LEA) 236", "40 Forest"],
+            "sideboard": ["1 Chaos Orb # mine"]}),
+    );
+    save(
+        &one,
+        json!({"name": "Ada's other", "format": "vintage", "cards": ["1 Chaos Orb", "40 Forest"]}),
+    );
+    save(
+        &other,
+        json!({"name": "Bea's", "cards": ["1 Chaos Orb", "1 Shahrazad", "40 Forest"]}),
+    );
+    save(&other, json!({"name": "Plays", "cards": ["60 Forest"]}));
+    let (status, body) = house.get(Some(&admin), "/manage/cards/wanted");
+    assert_eq!(status, 200, "{body}");
+    for private in ["Ada", "Bea", "mine", "LEA", "account_id"] {
+        assert!(!body.contains(private), "{private}: {body}");
+    }
+    let told: WantedCards = serde_json::from_str(&body).expect("the page reads it");
+    let sum = |decks, accounts| DeckSum { decks, accounts };
+    assert_eq!(told.stored, sum(4, 2));
+    assert_eq!(told.waiting, sum(3, 2));
+    let rows: Vec<_> = told
+        .cards
+        .iter()
+        .map(|card| (&*card.name, card.sum(None).unwrap()))
+        .collect();
+    assert_eq!(rows, [("Chaos Orb", sum(3, 2)), ("Shahrazad", sum(1, 1))]);
+    assert_eq!(told.cards[0].sum(Some("vintage")), Some(sum(1, 1)));
+    assert_eq!(told.cards[0].sum(Some("modern")), None);
+    assert_eq!(told.total, 2);
+    let later = house.get(Some(&admin), "/manage/cards/wanted?offset=1").1;
+    let later: WantedCards = serde_json::from_str(&later).expect("a page");
+    assert_eq!((later.cards.len(), later.total), (1, 2));
 }

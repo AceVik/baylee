@@ -125,6 +125,7 @@ above, the same bounds, the same headers.
 | `GET /manage/players/{id}` | one of them: beside that how many decks, the latest ten games and the latest twenty bans |
 | `GET /manage/players/{id}/decks` | the decks it keeps at this gateway, those saved last first, at most 200, in the same lines. Decks an account keeps at Central are encrypted there and are read by nobody but their player. `switched_off` and `seated` as above; their own are always the asker's to read |
 | `GET /manage/cards?q=` | the cards with the text in their English name, how far this build plays each, and the block in force |
+| `GET /manage/cards/wanted?offset=` | the cards the decks stored here wait for ([below](#wanted-cards)), 500 a page |
 | `GET /manage/cards/blocks?offset=` | the blocks and their history, those in force first |
 | `GET /manage/sets`, `GET /manage/sets/{code}` | how complete each set is, and one set card by card |
 | `GET /manage/announcements` | the newest fifty announcements |
@@ -168,6 +169,27 @@ answer is `204` with nothing in it; the page asks again for what it shows. A
 Central from before orders answers the question for a token with `Rejected`, and
 a gateway from before these routes answers `404`: the page then says that this
 server cannot do it yet, and everything else works.
+
+### Wanted cards
+
+`GET /manage/cards/wanted` counts every card that lies in a stored deck and that
+no game takes yet (`docs/play/deck-format.md` §"Cards nobody can play yet"): in
+how many decks, of how many accounts, and the same for each format; the cards
+most accounts wait for first. `stored` and `waiting` are all decks here and those
+with such a card. `never` says why a card stays out, and `coverage` is `partial`
+where it plays in part.
+
+- A card in two zones of a deck, or in two printings, is one deck.
+- The answer is sums. No account, no deck and no title is in it, and none leaves
+  the store (`baylee_db::manage::wanted`).
+- One deck is enough for a card to be listed, unlike the cards in play: nobody has
+  played with it, so it tells nothing of how somebody plays, and the list is there
+  to show what is missing.
+- Decks an account keeps at Baylee Central are encrypted there and not counted.
+- It is made at most once every ten minutes, as every sum over a long period.
+
+The client shows it with pictures and copies it as text; `cargo run -p xtask --
+wanted` puts such copies into the order the cards are to be written.
 
 ### Gateway orders
 

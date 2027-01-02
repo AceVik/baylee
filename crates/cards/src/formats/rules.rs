@@ -18,7 +18,6 @@
 
 use std::collections::BTreeMap;
 
-use baylee_cards_dsl::Coverage;
 use baylee_cardtext::{Legality, ListRules, ListStatus, PoolFacts, Problem, Report};
 use baylee_core::ids::CardIndex;
 
@@ -93,7 +92,7 @@ fn check_deck(deck: DeckCards<'_>, rules: Rules<'_>, shape: Option<Shape>) -> Re
         if !free {
             status_problems(card, have, deck.leaders, rules, table, &mut report);
         }
-        if crate::by_index(card).is_some_and(|def| def.coverage == Coverage::Unimplemented) {
+        if crate::known(card).is_some_and(|def| !def.is_fully_read()) {
             report.unscripted.push(card.get());
         }
     }
@@ -155,7 +154,7 @@ fn list_problems(
     list: &ListRules,
     report: &mut Report,
 ) {
-    let Some(def) = crate::by_index(card) else {
+    let Some(def) = crate::known(card) else {
         return;
     };
     let card_number = card.get();
