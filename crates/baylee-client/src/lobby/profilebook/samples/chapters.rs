@@ -38,6 +38,7 @@ pub(super) fn shelf(decks: &[Deck], lang: Lang) -> Shelf {
             .label()
             .filter(|_| at == 0)
             .map(|style| style.text(lang)),
+        waits: if at == 2 { 3 } else { 0 },
         notices: if at == 2 {
             vec![Phrase::DecksUnplayable.fill_count(lang, 3, &[])]
         } else {

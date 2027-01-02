@@ -3,7 +3,7 @@
 
 use super::super::Lead;
 use super::{
-    At, Deck, DecksPress, FADED, Hand, INK, Pen, Point, RED, STAR, Shown, WARNING, back, colours,
+    At, Deck, DecksPress, FADED, Hand, INK, Pen, Point, RED, STAR, Shown, back, colours,
     colours_width, press, results, spoken, tall,
 };
 use crate::hud::glyph::{ARTIST, EYE, PLUS};
@@ -92,7 +92,7 @@ impl Cast {
         // stands on the deck's own page as well.
         let wide = |said: &String| long(pen, said, under - 1.0);
         let first_word = shown.notices.first().unwrap_or(&deck.format);
-        let sign = shown.notices.first().map_or(0.0, |_| warning(pen, under));
+        let sign = shown.notices.first().map_or(0.0, |_| sign_room(pen, under));
         let wants = sign + long(pen, first_word, under) + pen.px(GAP) + credit(pen, deck);
         let results = results(deck, pen)
             .filter(|_| !(house || narrow && elo.is_some()))
@@ -232,15 +232,24 @@ fn matter(
     let size = pen.size(cast.under) * 0.82;
     // What is wrong with it says so in words and with a sign, not by red ink
     // alone.
-    let before = notice.map_or(0.0, |_| warning(pen, cast.under));
+    let before = notice.map_or(0.0, |_| sign_room(pen, cast.under));
     let artist = deck.art.as_ref().map_or("", |art| art.artist.trim());
     let (brush, needs, gap) = (brush(pen), credit(pen, deck), pen.px(GAP));
-    let said = notice.cloned().unwrap_or_else(|| {
+    let free = cast.below - gap;
+    let room = (free - needs).max(free * 0.5);
+    let notice = notice.map(|whole| {
+        if shown.waits == 0 || before + long(pen, whole, cast.under) <= room {
+            return whole.clone();
+        }
+        // A narrow row says it in fewer words rather than in half a sentence.
+        let few = Phrase::CardNotYet.text(pen.lang);
+        format!("{} \u{b7} {few}", shown.waits)
+    });
+    let wrong = notice.is_some();
+    let said = notice.unwrap_or_else(|| {
         let next = look.next.then(|| Phrase::BookPlaysNext.text(pen.lang));
         let parts = [Some(deck.format.as_str()), shown.led_by.as_deref(), next];
         let parts = parts.into_iter().flatten().filter(|part| !part.is_empty());
-        let free = cast.below - gap;
-        let room = (free - needs).max(free * 0.5);
         as_much(parts, room, |said| long(pen, said, cast.under))
     });
     let words = before + long(pen, &said, cast.under);
@@ -252,10 +261,16 @@ fn matter(
     );
     let (words, credit) = share.unwrap_or((cast.below, 0.0));
     let (x, y) = (cast.x, cast.second);
-    if notice.is_some() {
-        pen.sign(c, row, WARNING, (x, pen.px(y) + size * 0.24, size), RED);
+    if wrong {
+        pen.sign(
+            c,
+            row,
+            super::warning(shown, 0),
+            (x, pen.px(y) + size * 0.24, size),
+            RED,
+        );
     }
-    let ink = if notice.is_some() { RED } else { FADED };
+    let ink = if wrong { RED } else { FADED };
     let look = (Hand::Sans, cast.under, ink);
     pen.name(c, row, look, &said, (x + before, y, words - before));
     if credit > 0.0 {
@@ -276,7 +291,7 @@ fn matter(
 
 /// How far the sign of what is wrong with a deck reaches, and the artist's
 /// brush.
-fn warning(pen: &Pen, under: f32) -> f32 {
+fn sign_room(pen: &Pen, under: f32) -> f32 {
     pen.size(under) * 0.82 * 1.6
 }
 

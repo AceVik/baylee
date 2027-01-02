@@ -261,7 +261,9 @@ pub(crate) fn window(
         commands.entity(deck_box).add_child(fav_row);
     }
     commands.entity(right).add_child(deck_box);
-    if let Some(untested) = coverage_tag(commands, kit, card) {
+    if card.plays()
+        && let Some(untested) = coverage_tag(commands, kit, card)
+    {
         commands.entity(right).add_child(untested);
     }
     if let Some(block) = deck.blocked(card.index) {

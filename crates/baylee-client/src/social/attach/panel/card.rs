@@ -112,7 +112,20 @@ impl Paint<'_> {
         if card.english_name != card.name {
             self.label(c, names, &card.english_name, self.inks.soft, 11.);
         }
-        self.label(c, names, &card.type_line, self.inks.soft, 10.);
+        // The red words stand in the place of the type: the row's height is
+        // the same for every card, and its picture has the sign.
+        if let Some(why) = card.waiting() {
+            let word = self.label(
+                c,
+                names,
+                why.badge().text(self.lang),
+                crate::shellkit::tokens::DANGER,
+                10.,
+            );
+            c.entity(word).insert(tf_bold(self.fonts, z(10.)));
+        } else {
+            self.label(c, names, &card.type_line, self.inks.soft, 10.);
+        }
         if let Some(mana) = crate::manaui::spawn_cost(c, self.fonts, &card.mana_cost, z(13.)) {
             c.entity(row).add_child(mana);
         }

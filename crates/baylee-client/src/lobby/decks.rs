@@ -157,6 +157,8 @@ pub(crate) enum DecksPress {
     Sort(Sort),
     /// Open the builder on it.
     Edit(usize),
+    /// Open the builder on the replacement of its missing cards.
+    Repair(usize),
     /// A copy of it, kept on the shelf.
     Duplicate(usize),
     /// Its history, in a sheet.
@@ -329,6 +331,16 @@ impl DecksPress {
                 state.build = crate::buildui::BuildUi::opened();
                 let request = state.lobby.edit_deck(index);
                 dispatch(state, mailbox, request);
+            }
+            DecksPress::Repair(index) => {
+                DecksPress::Edit(index).handle(Cx {
+                    state,
+                    prefs,
+                    scrolled,
+                    mailbox,
+                    settings,
+                });
+                state.build.repair = true;
             }
             DecksPress::Rename(index) => {
                 DecksPress::Edit(index).handle(Cx {

@@ -1120,7 +1120,8 @@ fn waiting_cards(commands: &mut Commands, env: &Env) -> Option<Entity> {
     );
     let head = line(commands, kit, &[sign, many]);
     let hint = surfaces::prose(commands, kit, Phrase::ImportWaitingHint.text(lang), true);
-    let wide = if m.touch() { 76.0 } else { 104.0 };
+    // Rows of one length: eight cards are four and four, not seven and one.
+    let (wide, most) = if m.touch() { (76.0, 8) } else { (104.0, 7) };
     let pictures: Vec<Entity> = deck
         .waiting_slots()
         .into_iter()
@@ -1148,10 +1149,14 @@ fn waiting_cards(commands: &mut Commands, env: &Env) -> Option<Entity> {
             Some(picture)
         })
         .collect();
+    let rows = pictures.len().div_ceil(most).max(1);
+    let across = pictures.len().div_ceil(rows);
     let grid = commands
         .spawn((
             Node {
                 width: Val::Percent(100.0),
+                max_width: m.px((wide + 10.0) * across as f32),
+                align_self: AlignSelf::Center,
                 flex_wrap: FlexWrap::Wrap,
                 justify_content: JustifyContent::Center,
                 column_gap: m.px(10.0),

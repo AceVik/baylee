@@ -580,8 +580,15 @@ fn none<'a>(mut group: Group<'a>, facts: &'a Facts, pen: &Pen) -> Group<'a> {
     lines(group, pen, ways)
 }
 
-/// The sign of what is wrong with a deck.
-const WARNING: char = '\u{f071}';
+/// The sign of what is wrong with a deck: cards that are still to come have
+/// the hourglass they have everywhere.
+fn warning(shown: &Shown, notice: usize) -> char {
+    if shown.waits > 0 && notice == 0 {
+        crate::hud::glyph::HOURGLASS
+    } else {
+        '\u{f071}'
+    }
+}
 
 /// The plain back of a deck nobody can picture.
 fn back(c: &mut Commands, pen: &Pen, hold: Entity) {
@@ -605,8 +612,8 @@ fn large<'a>(facts: &'a Facts, shown: &'a Shown, pen: &Pen, ways: bool) -> Group
     let says = |group: Group<'a>, ways: bool| {
         let quiet = (Hand::Sans, 15.0, FADED);
         let mut group = group;
-        for notice in &shown.notices {
-            let sign = Some(WARNING);
+        for (at, notice) in shown.notices.iter().enumerate() {
+            let sign = Some(warning(shown, at));
             group = words::line(group, pen, sign, (Hand::Sans, 15.0, RED), notice.as_str());
         }
         if let Some(led_by) = &shown.led_by {
@@ -737,15 +744,20 @@ fn what_to_do<'a>(group: Group<'a>, facts: &Facts, shown: &Shown, pen: &Pen) -> 
     }
     let next = facts.next.and_then(|at| facts.decks.get(at));
     let next = next.is_some_and(|next| next.index == Some(index));
-    let edit = main(Phrase::ShellEdit, press(DecksPress::Edit(index)));
+    let mut first = vec![main(Phrase::ShellEdit, press(DecksPress::Edit(index)))];
+    if shown.waits > 0 {
+        let repair = press(DecksPress::Repair(index));
+        first.push(main(Phrase::DeckRepair, repair));
+    }
     let mut group = if next {
         let chosen = Phrase::BookPlaysNext.text(lang);
-        let group = words::line(group, pen, None, (Hand::Slant, 16.0, INK), chosen);
-        lines(group, pen, vec![edit])
+        words::line(group, pen, None, (Hand::Slant, 16.0, INK), chosen)
     } else {
         let play = Press::Play(PlayPress::PickDeck(index));
-        lines(group, pen, vec![main(Phrase::BookPlayNext, play), edit])
+        first.insert(0, main(Phrase::BookPlayNext, play));
+        group
     };
+    group = lines(group, pen, first);
     let star = if shown.starred {
         Phrase::DecksUnfavourite
     } else {
