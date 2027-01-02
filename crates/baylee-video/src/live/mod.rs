@@ -72,6 +72,7 @@ pub mod mark;
 mod nvidia;
 pub(crate) mod read;
 pub mod send;
+mod thin;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod vulkan;
 

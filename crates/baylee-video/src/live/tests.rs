@@ -278,6 +278,52 @@ fn readable(open: impl Fn(Codec, Aim) -> Result<Box<dyn Coder>, Refused>) {
     }
 }
 
+/// Somebody who sits still in front of a wall weighs little, however many bits
+/// there are, and nothing is sent to fill them up.
+#[test]
+fn a_picture_that_says_little_weighs_little() {
+    if crate::alone("live::tests::a_picture_that_says_little_weighs_little") {
+        return;
+    }
+    let (wide, high) = (640, 384);
+    let wall = vec![110; (wide * high) as usize];
+    let lines = |bytes| send::Lines {
+        bytes,
+        stride: wide as usize,
+    };
+    for codec in [Codec::Av1, Codec::H265, Codec::H264] {
+        let (out, packets) = std::sync::mpsc::channel();
+        let sender = send::Sender::start(codec, 0, move |packet| {
+            let _ = out.send(packet);
+        });
+        sender.wish(Some(send::Wish {
+            side: wide,
+            rate: 30,
+            bits: 900_000,
+        }));
+        let mut all = Vec::new();
+        for at in 0..60 {
+            sender.push(&send::Seen {
+                size: (wide, high),
+                bright: lines(&wall),
+                colour: lines(&wall[..wall.len() / 2]),
+                colours: colours::Colours::SENT,
+                at: at * 33_333,
+            });
+            let Ok(packet) = packets.recv_timeout(std::time::Duration::from_secs(20)) else {
+                break;
+            };
+            all.push(packet.coded.len());
+        }
+        // Not every machine has an encoder.
+        if sender.broken().is_none() {
+            println!("{codec:?}: {all:?}");
+            let last: usize = all[30..].iter().sum();
+            assert!(last * 8 < 90_000, "{codec:?}: {all:?}");
+        }
+    }
+}
+
 /// A message that is done does not take a call with it, and the other way
 /// round: NVIDIA's driver would.
 #[test]

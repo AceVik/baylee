@@ -17,6 +17,7 @@ use super::{
     colours::{Colours, settle},
     mark::Sent,
     open,
+    thin::thin,
 };
 use crate::{
     Codec, Size,
@@ -76,7 +77,8 @@ impl Lines<'_> {
 /// A picture on its way to the other side.
 #[derive(Debug)]
 pub struct Packet {
-    /// What [`super::mark::Mark::read`] takes its mark off.
+    /// What goes over the line. [`super::mark::Mark::read`] takes its mark
+    /// off.
     pub coded: Vec<u8>,
     /// When it was taken, as [`Sender::push`] was told.
     pub at: u64,
@@ -632,6 +634,8 @@ impl<F: FnMut(Packet)> Work<F> {
             how = self.sent.next();
             code(&mut self.now, how, &mut coded)?
         };
+        // Only what goes over the line is spent.
+        thin(self.codec, &mut coded);
         self.purse.spend(coded.len(), picture.wish);
         if !coded.is_empty() {
             let number = self.sent.number();

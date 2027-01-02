@@ -304,17 +304,17 @@ fn units(stream: &[u8]) -> impl Iterator<Item = &[u8]> {
     })
 }
 
-fn find_code(bytes: &[u8]) -> Option<usize> {
+pub(crate) fn find_code(bytes: &[u8]) -> Option<usize> {
     bytes.windows(3).position(|w| w == [0, 0, 1])
 }
 
 const SEQUENCE: u8 = 1;
-const DELIMITER: u8 = 2;
+pub(crate) const DELIMITER: u8 = 2;
 const FRAME_HEADER: u8 = 3;
 const TILES: u8 = 4;
 const METADATA: u8 = 5;
 const FRAME: u8 = 6;
-const PADDING: u8 = 15;
+pub(crate) const PADDING: u8 = 15;
 
 /// The next OBU of `rest`: its type and body.
 pub(crate) fn obu<'a>(rest: &mut &'a [u8]) -> Result<Option<(u8, &'a [u8])>, Error> {
