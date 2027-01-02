@@ -2139,7 +2139,8 @@ pub(crate) fn turn_history_seats(
 
 /// Count of tokens created this turn (`CR 111.1`, `CR 111.2`; `from == None` on
 /// arrival to `Battlefield`, excluding resolving copies of permanent spells per
-/// `CR 111.13`) by players in `seats` matching `filter`.
+/// `CR 111.13`) by players in `seats` matching `filter`. A token that copies a
+/// card is a created token like any other (`CR 707.2`).
 pub(crate) fn tokens_created_this_turn_for_seats(
     state: &GameState,
     you: PlayerId,
@@ -2165,7 +2166,10 @@ pub(crate) fn tokens_created_this_turn_for_seats(
         }) else {
             continue;
         };
-        if obj.token.is_some() && matches_with_context(filter, state, obj, you, context) {
+        // COMPAT(rules_revision 10): a token that copies a card was not counted,
+        // because only one of a token definition says which token it is.
+        let created = obj.token.is_some() || (state.rules_revision >= 10 && !obj.is_card());
+        if created && matches_with_context(filter, state, obj, you, context) {
             count = count.saturating_add(1);
         }
     }

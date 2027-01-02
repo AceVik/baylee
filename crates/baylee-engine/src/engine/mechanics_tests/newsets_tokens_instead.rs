@@ -367,6 +367,30 @@ fn only_the_first_time_each_turn_and_never_itself() {
     assert_eq!(copy.controller, me());
 }
 
+/// Copies of a card are tokens created this turn (CR 111.1), so they use the
+/// first time up. Below revision 10 they were not counted.
+#[test]
+fn copies_of_a_card_use_the_first_time_up() {
+    for (revision, asks_again) in [(9, true), (baylee_core::preset::RULES_REVISION, false)] {
+        let mut e = super::bench_at(
+            revision,
+            8178,
+            pool(),
+            [
+                Seat::with(&[MIRROR]).holding(&[RISE, RISE]),
+                Seat::with(&[GIANT]),
+            ],
+        );
+        to_main(&mut e, me());
+        let giant = the(&e, ZoneLocation::Battlefield, GIANT);
+        cast(&mut e, RISE, None);
+        choose(&mut e, vec![giant]);
+        assert_eq!(tokens(&e), ["Giant", "Giant"]);
+        cast(&mut e, RISE, None);
+        assert_eq!(asked(&e), asks_again, "revision {revision}");
+    }
+}
+
 #[test]
 fn copies_of_the_host_need_a_host() {
     let mut e = board(8174, &[CROWN, GIANT], &[], &[RISE, RISE]);
