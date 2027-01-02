@@ -295,7 +295,10 @@ fn five_deserts_raise_as_many_warriors() {
             assert_eq!(pt(&e, *token), (1, 1));
             assert!(seen.subtypes.contains(creature::SAND));
             assert!(seen.subtypes.contains(creature::WARRIOR));
-            assert_eq!(seen.colors.len(), 3);
+            assert_eq!(
+                seen.colors,
+                ColorSet::from_slice(&[Color::Red, Color::Green, Color::White])
+            );
             assert!(keywords(&e, *token).contains(KeywordSet::HASTE));
         }
         e.apply(
@@ -319,5 +322,27 @@ fn five_deserts_raise_as_many_warriors() {
         });
         assert_eq!(tokens_of(&e, P0).len(), warriors);
         assert!(keywords(&e, tokens[0]).contains(KeywordSet::HASTE));
+    }
+}
+
+/// Whether there are five is asked again as the ability resolves (CR 603.4):
+/// with the fifth Desert sacrificed in response nobody comes.
+#[test]
+fn a_fifth_desert_lost_in_response_raises_nobody() {
+    for lost in [false, true] {
+        let mut board = vec![desert_warfare(), zuran_orb()];
+        board.extend([desert(); 5]);
+        let mut e = table(&board, &[], &[], &[]);
+        pass_until(&mut e, |e| {
+            e.state().turn.step == Step::CombatBegin
+                && !stack_is_empty(e)
+                && matches!(e.pending(), Pending::Priority { player: P0, .. })
+        });
+        if lost {
+            let fifth = on_battlefield(&e, P0, desert()).unwrap();
+            give_up(&mut e, zuran_orb(), fifth);
+        }
+        pass_until(&mut e, stack_is_empty);
+        assert_eq!(tokens_of(&e, P0).len(), if lost { 0 } else { 5 });
     }
 }

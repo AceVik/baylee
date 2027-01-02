@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
+use baylee_card_testkit::card_tests::legends_kit as kit;
 use baylee_cards_dsl::counters::EVERYTHING;
 
 const P0: PlayerId = PlayerId::new(0);
@@ -12,6 +13,10 @@ fn sage() -> CardIndex {
 }
 fn desert() -> CardIndex {
     card_index("195107ad-879d-4b02-a44a-a3ba70fedf88")
+}
+/// Enchant land; you control enchanted land.
+fn annex() -> CardIndex {
+    card_index("5f1f49dd-b7ce-494a-9b4b-ac702d3664c5")
 }
 fn omo() -> CardIndex {
     card_index("021b91ea-18d8-4b50-97da-dd003380cd68")
@@ -123,4 +128,47 @@ fn the_sage_needs_a_land_of_its_own() {
     let sage = on_battlefield(&e, P0, sage()).unwrap();
     assert!(!ability_offered(&e, sage, 0));
     assert!(on_battlefield(&e, P1, desert()).is_some());
+}
+
+/// A land of another player's that its controller took over is theirs to give
+/// back, and goes to its owner's hand.
+#[test]
+fn the_sage_sends_a_stolen_land_home() {
+    let mut e = Duel::new(SEED, steadfast_guard())
+        .battlefield(0, &[sage()])
+        .hand(0, &[annex()])
+        .battlefield(1, &[desert()])
+        .start();
+    keep_mulligans(&mut e);
+    reach_main_phase(&mut e, P0);
+    let desert = on_battlefield(&e, P1, desert()).unwrap();
+    kit::float(&mut e, P0, &[(ManaColor::Blue, 4)]);
+    cast_with_floating(&mut e, P0, annex());
+    if matches!(e.pending(), Pending::ChooseTargets { .. }) {
+        e.apply(
+            P0,
+            PlayerAction::ChooseTargets {
+                objects: vec![desert],
+                players: vec![],
+            },
+        )
+        .unwrap();
+    }
+    pass_until(&mut e, stack_is_empty);
+    assert_eq!(e.state().object(desert).unwrap().controller, P0);
+    let (held, library) = (hand(&e), library_size(&e, P0));
+    activate(&mut e, P0, sage(), 0);
+    if matches!(e.pending(), Pending::ChooseCards { .. }) {
+        e.apply(
+            P0,
+            PlayerAction::ChooseObjects {
+                objects: vec![desert],
+            },
+        )
+        .unwrap();
+    }
+    assert!(e.state().zones.contains(desert, ZoneLocation::Hand(P1)));
+    // No discard is asked for: a Desert, whoever owns it.
+    pass_until(&mut e, stack_is_empty);
+    assert_eq!((hand(&e), library_size(&e, P0)), (held + 1, library - 1));
 }

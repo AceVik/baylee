@@ -28,7 +28,8 @@ pub struct PlayOffer {
     pub player: PlayerId,
     /// Candidate card incarnations remaining to be offered.
     pub cards: Vec<DamageSourceRef>,
-    /// Remaining plays allowed (`None` for [`PlayCount::All`]).
+    /// Remaining plays allowed (`None` for [`PlayCount::All`] and
+    /// [`PlayCount::OneOfEachOwner`]).
     pub remaining_plays: Option<u8>,
     /// Cost mode for each play.
     pub cost: PlayCostMode,
@@ -157,7 +158,7 @@ pub(super) fn start(state: &GameState, res: &mut Resolution, op: &Effect) -> Opt
         PlayCount::One => Some(1),
         PlayCount::UpTo(0) => return None,
         PlayCount::UpTo(n) => Some(n),
-        PlayCount::All => None,
+        PlayCount::All | PlayCount::OneOfEachOwner => None,
     };
     let player = *players_of(controller, state, res.controller, res).first()?;
     if state.has_left(player) {
@@ -235,6 +236,26 @@ pub(super) fn start(state: &GameState, res: &mut Resolution, op: &Effect) -> Opt
 /// way" is about this one.
 pub(crate) fn played(res: &mut Resolution, card: ObjectId) {
     super::remembered::note_played(res, card);
+}
+
+/// Takes off the offer `res` makes what a play of `card` used up besides the
+/// card: with one card of each owner, every other card of that owner.
+pub(crate) fn retire_owner(
+    state: &GameState,
+    res: &Resolution,
+    offer: &mut PlayOffer,
+    card: ObjectId,
+) {
+    if let Some(Effect::Play {
+        count: PlayCount::OneOfEachOwner,
+        ..
+    }) = res.effects.get(res.pc)
+        && let Some(owner) = state.object(card).map(|o| o.owner)
+    {
+        offer
+            .cards
+            .retain(|r| state.object(r.object).is_some_and(|o| o.owner != owner));
+    }
 }
 
 pub(crate) fn continue_play(

@@ -596,6 +596,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             offer.cards.retain(|r| *r != attempt.original);
             if played {
                 crate::resolve::play_cards::played(&mut parent.resolution, attempt.target.object);
+                crate::resolve::play_cards::retire_owner(
+                    &self.state,
+                    &parent.resolution,
+                    &mut offer,
+                    attempt.original.object,
+                );
                 if let Some(rem) = offer.remaining_plays.as_mut() {
                     *rem = rem.saturating_sub(1);
                 }

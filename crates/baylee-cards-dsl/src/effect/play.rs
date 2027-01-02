@@ -247,6 +247,10 @@ pub enum PlayCount {
     UpTo(u8),
     /// Play/cast any number of matching cards from the candidate set (`Amount$ All`).
     All,
+    /// "For each player, you may cast a card" of theirs: at most one of each
+    /// owner, in the order the one who casts them wants (CR 608.2g). Appended
+    /// to preserve replay identities.
+    OneOfEachOwner,
 }
 
 /// Cost regime used by [`super::Effect::Play`] (`CR 118.9`, `CR 608.2g`).

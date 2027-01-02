@@ -45,7 +45,9 @@ card!(
                             zone: ChooseZone::Remembered,
                             filter: &Filter::LAND,
                             min: 0,
-                            max: Amount::EventAmount,
+                            // As many as were milled, which a replacement may
+                            // have made more than the damage.
+                            max: Amount::RememberedCount,
                             movement: ChooseMove::None,
                             then: &[]
                         }],

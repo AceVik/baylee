@@ -37,7 +37,8 @@ pub(crate) fn dearest_first(view: &PlayerView, cards: &mut [ObjectId]) {
 /// may be counted for one of them.
 pub(super) fn worth(view: &PlayerView, count: PlayCount) -> i64 {
     let most = match count {
-        PlayCount::One => 1,
+        // Of each owner one, and the graveyard read here is one of them.
+        PlayCount::One | PlayCount::OneOfEachOwner => 1,
         PlayCount::UpTo(n) => usize::from(n),
         PlayCount::All => usize::MAX,
     };

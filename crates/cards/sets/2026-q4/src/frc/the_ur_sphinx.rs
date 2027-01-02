@@ -13,15 +13,11 @@ static SPHINX_YOU_CONTROL: Filter = Filter::And(&[
     Filter::ControlledByYou,
 ]);
 
-/// Each player mills cards of their own library, so whose card it is says who
-/// milled it. A card sent to exile instead is still one milled this way
+/// A card sent to exile instead of the graveyard is still one milled this way
 /// (CR 701.17c).
-static MILLED_BY_THAT_PLAYER: Filter = Filter::And(&[
-    Filter::OwnedBy(PlayerRel::EventPlayer),
-    Filter::Or(&[
-        Filter::InZone(ZoneRef::Graveyard),
-        Filter::InZone(ZoneRef::Exile),
-    ]),
+static MILLED: Filter = Filter::Or(&[
+    Filter::InZone(ZoneRef::Graveyard),
+    Filter::InZone(ZoneRef::Exile),
 ]);
 
 card!(
@@ -58,19 +54,18 @@ card!(
                     amount: Amount::EventAmount,
                     target: PlayerRel::EachPlayer
                 }],
-                then: &[Effect::ForEachPlayer {
-                    players: PlayerRel::EachPlayer,
-                    effects: &[Effect::Play {
-                        source: PlaySource::Remembered,
-                        filter: &MILLED_BY_THAT_PLAYER,
-                        controller: PlayerRel::You,
-                        count: PlayCount::One,
-                        cost: PlayCostMode::WithoutPayingManaCost,
-                        cast_only: true,
-                        copy: false,
-                        exile_instead_of_graveyard: false,
-                        optional: true
-                    }]
+                // Each player mills cards of their own library, so whose
+                // card it is says who milled it.
+                then: &[Effect::Play {
+                    source: PlaySource::Remembered,
+                    filter: &MILLED,
+                    controller: PlayerRel::You,
+                    count: PlayCount::OneOfEachOwner,
+                    cost: PlayCostMode::WithoutPayingManaCost,
+                    cast_only: true,
+                    copy: false,
+                    exile_instead_of_graveyard: false,
+                    optional: true
                 }]
             }]
         ),

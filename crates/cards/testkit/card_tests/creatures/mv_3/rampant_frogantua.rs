@@ -93,7 +93,7 @@ fn the_frogantua_puts_milled_lands_onto_the_battlefield() {
         lands.sort_unstable();
         options.sort_unstable();
         assert_eq!(options, lands, "the milled lands, not the Elves");
-        assert_eq!((min, max.min(2)), (0, 2));
+        assert_eq!((min, max), (0, 2), "as many as were milled and are lands");
         e.apply(
             P0,
             PlayerAction::ChooseObjects {

@@ -16,11 +16,12 @@ fn offered(e: &Engine<RegistryLookup>, card: ObjectId) -> bool {
     matches!(e.pending(), Pending::Priority { legal, .. } if legal.castable.contains(&card))
 }
 
-/// Who is asked which milled cards to cast.
+/// The milled cards player 0 is asked to cast one of, in the order of their
+/// ids.
 fn free_casts(e: &Engine<RegistryLookup>) -> Vec<ObjectId> {
     let Pending::ChooseCards {
         player: P0,
-        options,
+        mut options,
         min: 0,
         max: 1,
         prompt: ChoicePrompt::PlayFromExile,
@@ -29,7 +30,13 @@ fn free_casts(e: &Engine<RegistryLookup>) -> Vec<ObjectId> {
     else {
         panic!("one free cast was expected, got {:?}", e.pending());
     };
+    options.sort_unstable();
     options
+}
+
+fn sorted(mut cards: Vec<ObjectId>) -> Vec<ObjectId> {
+    cards.sort_unstable();
+    cards
 }
 
 fn in_graveyard_of(e: &Engine<RegistryLookup>, seat: PlayerId) -> usize {
@@ -127,8 +134,9 @@ fn eminence_works_from_the_command_zone_and_the_battlefield() {
 }
 
 /// Two Sphinxes attack beside a Bear: everyone mills two. One milled card of
-/// each player may be cast, in turn order, without paying, and not one that
-/// was in the graveyard before. Their card is cast by you and goes to their
+/// each player may be cast, without paying, and not one that was in the
+/// graveyard before. The player who casts them picks the order, whoever
+/// milled them (CR 608.2g). Their card is cast by you and goes to their
 /// graveyard.
 #[test]
 fn each_player_mills_and_you_may_cast_one_of_each() {
@@ -167,23 +175,23 @@ fn each_player_mills_and_you_may_cast_one_of_each() {
     assert_eq!(in_graveyard_of(&e, P0), 3);
     assert_eq!(in_graveyard_of(&e, P1), 3);
     assert_eq!(in_graveyard_of(&e, P2), 2);
-    let mut mine = free_casts(&e);
-    mine.sort_unstable();
-    let mut expected = vec![bears, shock];
-    expected.sort_unstable();
-    assert_eq!(mine, expected);
-    assert!(!mine.contains(&old));
-    kit::choose(&mut e, &[bears]);
-    let mut theirs = free_casts(&e);
-    theirs.sort_unstable();
-    let mut expected = vec![angel, bolt];
-    expected.sort_unstable();
-    assert_eq!(theirs, expected, "theirs, and no longer mine");
-    assert!(!theirs.contains(&their_old));
+    let all = free_casts(&e);
+    assert!(!all.contains(&old) && !all.contains(&their_old));
+    assert_eq!(
+        all,
+        sorted(vec![bears, shock, angel, bolt, third]),
+        "a land can't be cast"
+    );
     kit::choose(&mut e, &[bolt]);
     kit::aim(&mut e, &[], &[P1]);
-    assert_eq!(free_casts(&e), [third], "a land can't be cast");
+    assert_eq!(
+        free_casts(&e),
+        sorted(vec![bears, shock, third]),
+        "none of that player's any more"
+    );
     kit::choose(&mut e, &[third]);
+    assert_eq!(free_casts(&e), sorted(vec![bears, shock]));
+    kit::choose(&mut e, &[bears]);
     assert_eq!(kit::pool_total(&e, P0), 0);
     assert_eq!(kit::life(&e, P1), 20, "they wait on the stack");
     pass_until(&mut e, stack_is_empty);
@@ -202,7 +210,31 @@ fn each_player_mills_and_you_may_cast_one_of_each() {
     assert_eq!(kit::zone_of(&e, angel), Zone::Graveyard);
 }
 
-/// It may be declined player by player, and no Sphinx attacking is no
+/// The order is worth something: my Counterspell has no target until their
+/// Bears are on the stack.
+#[test]
+fn a_card_waits_for_what_is_cast_before_it() {
+    let mut e = kit::game_now(
+        SEED,
+        &[the_ur_sphinx()],
+        &[],
+        &[index::COUNTERSPELL],
+        &[index::GRIZZLY_BEARS],
+    );
+    let counterspell = kit::put_on_top(&mut e, P0, index::COUNTERSPELL);
+    let bears = kit::put_on_top(&mut e, P1, index::GRIZZLY_BEARS);
+    let sphinx = kit::obj(&e, P0, the_ur_sphinx());
+    attack(&mut e, &[sphinx]);
+    assert_eq!(free_casts(&e), [bears]);
+    kit::choose(&mut e, &[bears]);
+    assert_eq!(free_casts(&e), [counterspell]);
+    kit::choose(&mut e, &[counterspell]);
+    kit::aim(&mut e, &[bears], &[]);
+    pass_until(&mut e, stack_is_empty);
+    assert_eq!(kit::zone_of(&e, bears), Zone::Graveyard);
+}
+
+/// It may be declined, and no Sphinx attacking is no
 /// trigger. A Sphinx attacking without The Ur-Sphinx is enough.
 #[test]
 fn declining_and_other_attackers() {
@@ -287,7 +319,7 @@ fn x_is_zero_and_additional_costs_are_owed() {
     let fling = kit::put_on_top(&mut e, P1, index::FLING);
     let sphinx = kit::obj(&e, P0, the_ur_sphinx());
     attack(&mut e, &[sphinx]);
-    assert_eq!(free_casts(&e), [blaze]);
+    assert_eq!(free_casts(&e), sorted(vec![blaze, fling]));
     kit::choose(&mut e, &[blaze]);
     kit::aim(&mut e, &[], &[P1]);
     assert_eq!(free_casts(&e), [fling]);
