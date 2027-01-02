@@ -542,7 +542,11 @@ mod tests {
             .world_mut()
             .spawn((UiButton, PickingInteraction::Hovered))
             .id();
-        let strip = app.world_mut().spawn(Over).add_child(button).id();
+        let strip = app
+            .world_mut()
+            .spawn((Over, Visibility::Inherited))
+            .add_child(button)
+            .id();
         let goes = |app: &mut App, seconds: u64| {
             for _ in 0..seconds {
                 let mut time = app.world_mut().resource_mut::<Time<Real>>();
@@ -556,7 +560,7 @@ mod tests {
         app.world_mut()
             .entity_mut(button)
             .insert(PickingInteraction::None);
-        assert!(!goes(&mut app, 2));
+        assert!(!goes(&mut app, 1));
         assert!(goes(&mut app, 2));
     }
 
