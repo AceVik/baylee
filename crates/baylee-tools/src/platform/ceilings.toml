@@ -17,6 +17,11 @@ raised = "New with voice messages: a page records nothing yet, and the networks 
 places = 21
 unmarked = 19
 
+[baylee-camera]
+places = 1
+unmarked = 0
+raised = "New with video calls: a page asks its browser for a camera, and the phones' cameras are still to come."
+
 [baylee-client]
 places = 299
 unmarked = 246

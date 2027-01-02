@@ -58,6 +58,7 @@ record the reasoning behind individual crate splits.
 | [`baylee-avif`](../crates/baylee-avif/) | Bounded AVIF sequences, optional HEVC loops and hardware-accelerated playback with a rav1d fallback. |
 | [`baylee-banlists`](../crates/baylee-banlists/) | Reads a format's official ban list from its own web page, as untrusted input: the page's lines, the list in them, and the guards a new list has to pass |
 | [`baylee-build`](../crates/baylee-build/) | What this binary is: version, build number, commit, and where its source lives |
+| [`baylee-camera`](../crates/baylee-camera/) | The cameras of this machine: which there are, and the newest picture of one of them as NV12, for a call |
 | [`baylee-card-testkit`](../crates/cards/testkit/) | What every card test crate shares |
 | [`baylee-cards-base`](../crates/cards/base/) | What a card file is written with (tokens, shared filters, the token ledger) and the door to the registry that baylee-cards-pool links in |
 | [`baylee-cards-codegen`](../crates/baylee-cards-codegen/) | Code generation: Scryfall catalogs/cards, card stubs, scripts index |

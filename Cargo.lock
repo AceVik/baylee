@@ -1043,6 +1043,17 @@ name = "baylee-build"
 version = "0.6.0-beta.o1"
 
 [[package]]
+name = "baylee-camera"
+version = "0.6.0-beta.o1"
+dependencies = [
+ "image",
+ "libc",
+ "thiserror 2.0.27",
+ "zune-core",
+ "zune-jpeg",
+]
+
+[[package]]
 name = "baylee-card-testkit"
 version = "0.6.0-beta.o1"
 dependencies = [
