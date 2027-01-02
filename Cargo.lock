@@ -2129,6 +2129,7 @@ dependencies = [
  "baylee-local-link",
  "baylee-media",
  "baylee-party-client",
+ "baylee-phone",
  "baylee-protocol",
  "baylee-quick",
  "baylee-record",

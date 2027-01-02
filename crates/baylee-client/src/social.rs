@@ -33,6 +33,7 @@ use crate::lobby::LobbyState;
 use baylee_client_core::notices::About;
 
 pub(crate) mod attach;
+pub(crate) mod call;
 pub(crate) mod card;
 mod central;
 pub(crate) mod drawer;
@@ -46,6 +47,9 @@ pub(crate) fn person_link(
     crate::shellkit::avatar::PersonLink::row(person.handle.clone(), person.guest)
 }
 mod effects;
+// PLATFORM(browser): a page has neither the sockets nor the devices of a call.
+#[cfg_attr(target_arch = "wasm32", path = "exchange/page.rs")]
+mod exchange;
 pub mod friend_table;
 /// The chat's light, which the table's glass panels wear too; the chat cues it
 /// ([`cue_glass`]).
@@ -179,6 +183,7 @@ pub struct SocialHost {
     socket: Socket,
     central: Option<central::Bridge>,
     files: media::Files,
+    calls: exchange::Exchange,
     store: Option<Box<dyn social::SecretStore>>,
     disk: Option<ChatHome>,
     /// The state file, waiting out its debounce.
@@ -224,6 +229,12 @@ impl SocialHost {
         self.machine.is_some()
     }
 
+    /// The signed-in Central, once it has taken this device.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn central_for_calls(&self) -> Option<&crate::lobby::central::Handle> {
+        self.central.as_ref().and_then(central::Bridge::settled)
+    }
+
     /// Hands the machine an intent and carries out what it answers.
     pub(crate) fn act(&mut self, intent: Intent) {
         if self.vault.is_central() && matches!(&intent, Intent::RemoveDevice { .. }) {
@@ -255,6 +266,7 @@ impl SocialHost {
     /// Ends the session: the socket closes, the state file is written.
     fn end(&mut self) {
         self.flush_save();
+        self.calls.end(self.machine.as_mut());
         self.socket.hang();
         self.socket = Socket::default();
         self.central = None;
@@ -304,6 +316,7 @@ impl SocialHost {
 
     fn put_away(&mut self) {
         central::dispatch(self, now_ms());
+        self.calls.end(self.machine.as_mut());
         // The next frame that could retry a dirty archive may be hours away.
         if let Some(sync) = self.vault.snapshot_owner() {
             sync.queue(true);
@@ -1114,6 +1127,7 @@ pub(crate) fn install(app: &mut App) {
     crate::notices::install(app);
     sheet::install(app);
     media::install(app);
+    exchange::install(app);
     vault_ui::install(app);
     #[cfg(not(target_arch = "wasm32"))]
     crate::portraits::install(app);

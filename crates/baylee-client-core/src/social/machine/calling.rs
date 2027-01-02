@@ -89,6 +89,12 @@ impl Social {
         self.stale.insert(tag.to_owned());
     }
 
+    /// The name of the conversation with somebody, as Central knows it.
+    #[must_use]
+    pub fn call_conversation(&self, tag: &str) -> Option<String> {
+        Some(Conv::dm(&self.me.tag, tag)?.to_string())
+    }
+
     /// Seals a letter for some of a friend's devices: their conversation and
     /// the envelope. `None` if it cannot be, or may not.
     pub fn seal_signal(

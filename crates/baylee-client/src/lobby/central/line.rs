@@ -34,7 +34,12 @@ pub(super) struct Line {
     pub(super) ready_seq: AtomicU64,
     /// What the push socket last said of presence.
     pub(super) seen: Mutex<Seen>,
+    /// Who waits for a call's letters ([`super::Handle::on_call`]).
+    pub(super) caller: Mutex<Option<Ring>>,
 }
+
+/// Told on the account's thread that a call may have something to say.
+pub(super) type Ring = Box<dyn Fn() + Send>;
 
 impl Default for Line {
     fn default() -> Self {
@@ -51,6 +56,7 @@ impl Default for Line {
             presence_seq: AtomicU64::default(),
             ready_seq: AtomicU64::default(),
             seen: Mutex::default(),
+            caller: Mutex::default(),
         }
     }
 }
@@ -163,6 +169,14 @@ impl Line {
         }
     }
 
+    fn ring(&self) {
+        if let Ok(caller) = self.caller.lock()
+            && let Some(ring) = caller.as_ref()
+        {
+            ring();
+        }
+    }
+
     /// Takes one frame; `false` when Central revoked the session.
     fn frame(&self, frame: CentralWsPush) -> bool {
         let event = frame.event.clone();
@@ -180,7 +194,10 @@ impl Line {
             "ready" => {
                 self.ws_live.store(true, Ordering::Release);
                 grow(&[&self.chat_seq, &self.social_seq, &self.ready_seq]);
+                // What came while no socket stood was told to nobody.
+                self.ring();
             }
+            "call" => self.ring(),
             "chat" => grow(&[&self.chat_seq]),
             "social" => grow(&[&self.social_seq, &self.chat_seq]),
             "presence" | "table" => grow(&[&self.presence_seq]),
