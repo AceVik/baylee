@@ -1,5 +1,5 @@
 //! The rail owns two lists. Only the people and groups can scroll.
-use super::super::zoom::by_layout;
+use super::super::{call, zoom::by_layout};
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use baylee_protocol::social::Shown;
@@ -673,6 +673,26 @@ pub(super) fn mount(
         .id();
     let lock = tool(c, glyph::LOCK, ChatPress::Lock, ChatPhrase::EncryptionTitle);
     c.entity(lock).insert(Visibility::Hidden);
+    // Shown and armed once it is known whom the conversation is with.
+    let [phone, camera] = [false, true].map(|film| {
+        let (mark, words) = call::entry::Offer::Free.button(film);
+        let press = call::entry::Ringer::Head { film };
+        let button = head::tool(
+            c,
+            fonts,
+            &inks,
+            false,
+            (mark, press, words.text(lang).into()),
+        );
+        c.entity(button)
+            .insert(Visibility::Hidden)
+            .entry::<Node>()
+            .and_modify(|mut node| node.display = Display::None);
+        if let Some(stop) = stops::item("call", usize::from(film)) {
+            c.entity(button).insert(stop);
+        }
+        button
+    });
     let search = tool(
         c,
         glyph::MAGNIFIER,
@@ -681,7 +701,7 @@ pub(super) fn mount(
     );
     let gear = tool(c, glyph::GEAR, ChatPress::Gear, ChatPhrase::ChatOptions);
     c.entity(head)
-        .add_children(&[heading, words, lock, search, gear]);
+        .add_children(&[heading, words, phone, camera, lock, search, gear]);
     if frame != Frame::Table {
         let fold = tool(
             c,

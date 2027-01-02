@@ -39,7 +39,7 @@ and gives the rules behind it. For the other screens see
 | --- | --- |
 | Entering play | [Sign-in screen](front.md) · [Lobby](lobby.md) · [Room](room.md) · [Loading and opening hands](opening.md) |
 | Building a deck | [Decks](decks.md) · [Editing and import](editor.md) · [Search](search.md) · [Filters](filter.md) · [Assistant](assistant.md) |
-| Shared windows | [Chat](chat.md) · [Contacts](contacts.md) · [Notices](notices.md) · [Reports](report.md) |
+| Shared windows | [Chat](chat.md) · [Contacts](contacts.md) · [Calls](calls.md) · [Notices](notices.md) · [Reports](report.md) |
 | Look and sound | [Shell](shell.md) · [Type](type.md) · [Words](words.md) · [Settings](settings.md) · [Audio](sound.md) |
 
 ## Behind the screen

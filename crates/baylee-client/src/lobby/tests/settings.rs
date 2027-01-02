@@ -1442,6 +1442,7 @@ fn mixer_sliders_are_independent_device_controls_and_reset_together() {
             Volume::Channel(Channel::Chat) => 32,
             Volume::Channel(Channel::Battlefield) => 53,
             Volume::Channel(Channel::Atmosphere) => 74,
+            Volume::Ring => 75,
         };
         changed += 1;
     }

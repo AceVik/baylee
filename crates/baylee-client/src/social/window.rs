@@ -97,14 +97,15 @@ fn elevation() -> BoxShadow {
 
 /// Where a surface `offset` over [`G_PANEL`] at the table stands in the
 /// lobby: the window and the drawer just over the page, the chat's own
-/// menus under the shell's popovers, its sheets with the shell's sheets and
-/// its toasts with the shell's toasts.
+/// menus under the shell's popovers, its sheets with the shell's sheets, its
+/// toasts and a call with the shell's toasts, and a call's own sheet over it.
 pub(crate) fn lobby_z(offset: i32) -> i32 {
     use crate::shellkit::tokens::z;
     match offset {
         0 => z::PAGE + 2,
         1 => z::PAGE + 3,
         40 => z::TOAST,
+        41 => z::TOAST + 1,
         50 | 51 => z::SHEET + 1,
         70 => z::SHEET + 2,
         menu => (z::PAGE + 5 + menu / 15).min(z::POPOVER - 1),

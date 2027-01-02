@@ -548,7 +548,9 @@ fn content(
                 return;
             }
             let roomy = !style.room.tight();
-            super::attach::view::lay(commands, row, sentence, body, &line.key, fonts, inks, roomy);
+            super::attach::view::lay(
+                commands, row, sentence, body, &line.key, *mine, fonts, inks, roomy,
+            );
             let faded = 1.;
             let private = matches!(conv, Conv::Dm { .. });
             let body_col = inks.ink;
@@ -701,6 +703,15 @@ fn content(
                 span(
                     commands,
                     format!("  {words}"),
+                    tf_bold(fonts, z(inks.pt)),
+                    body_col,
+                );
+            } else if let Some(film) = body.missed_call() {
+                // Its sign stands beside it and calls back (`attach::view`).
+                let words = social::missed::said(film, *mine).text(lang);
+                span(
+                    commands,
+                    words.to_owned(),
                     tf_bold(fonts, z(inks.pt)),
                     body_col,
                 );

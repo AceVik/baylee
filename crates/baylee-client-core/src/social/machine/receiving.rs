@@ -324,6 +324,9 @@ impl Social {
                 body.attachment = None;
             }
         }
+        if body.missed_call().is_some() && !matches!(conv, Conv::Dm { .. }) {
+            body.attachment = None;
+        }
         // Step 6, membership, which stops a forwarded message, was checked
         // before anything was opened.
         self.state.seen.insert(header.id.clone(), now_ms);
@@ -540,6 +543,7 @@ impl Social {
         };
         let kind = ConvKind::of(conv);
         let (open, read) = (self.in_front(conv), self.being_read(conv));
+        let mine = from.tag == self.me.tag;
         let entry = self.conv_entry(conv, at);
         entry.open = true;
         let muted = entry.muted;
@@ -548,7 +552,7 @@ impl Social {
             at,
             kind: LineKind::Message {
                 from: from.clone(),
-                mine: false,
+                mine,
                 body: body.clone(),
             },
             state: LineState::Final,

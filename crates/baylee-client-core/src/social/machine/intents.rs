@@ -190,6 +190,7 @@ impl Social {
                 format!("/social/groups/{}", segment(&id)),
                 None,
             )),
+            Intent::MissedCall { tag, film } => self.tell_of_a_call(&tag, film, now_ms, rng, out),
             Intent::InviteToTable { tag } => {
                 if guest_refused(self) {
                     return;
@@ -474,6 +475,22 @@ impl Social {
                     self.send(&key.conv, body, now_ms, rng, out);
                 }
             }
+        }
+    }
+
+    /// Leaves the friend `tag` the line of a call that nobody took.
+    fn tell_of_a_call(
+        &mut self,
+        tag: &str,
+        film: bool,
+        now_ms: u64,
+        rng: &mut dyn Entropy,
+        out: &mut Vec<Effect>,
+    ) {
+        if let Some(conv) =
+            Conv::dm(&self.me.tag, tag).filter(|_| self.contacts.is_friend(tag) && !self.me.guest)
+        {
+            self.send(&conv, Body::of_a_missed_call(film), now_ms, rng, out);
         }
     }
 

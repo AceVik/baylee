@@ -121,6 +121,13 @@ pub enum Attachment {
     },
     /// A sealed file carried by Central's private chat.
     Media(Box<super::media::Media>),
+    /// Its author rang in this conversation and nobody took the call
+    /// ([`super::missed`]).
+    MissedCall {
+        /// It was a video call.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        film: bool,
+    },
 }
 
 impl Attachment {
@@ -133,7 +140,8 @@ impl Attachment {
             | Self::Table(_)
             | Self::Card { .. }
             | Self::Sticker { .. }
-            | Self::Media(_) => {
+            | Self::Media(_)
+            | Self::MissedCall { .. } => {
                 return None;
             }
             Self::Reply { id } | Self::Reaction { id, .. } => id,
@@ -188,6 +196,7 @@ impl Attachment {
             Self::Reply { id } | Self::Reaction { id, .. } => sealing::uuid_ms(id).is_some(),
             Self::Table(to) => to.valid(),
             Self::Media(file) => file.valid(),
+            Self::MissedCall { .. } => true,
             Self::Sticker { id } => (1..=0x00ff_ffff).contains(id),
             Self::Card { card, print } => {
                 baylee_cards::by_index(baylee_core::ids::CardIndex::new(*card)).is_some()

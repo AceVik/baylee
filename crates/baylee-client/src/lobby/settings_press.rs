@@ -118,6 +118,8 @@ pub(crate) enum SettingsPress {
     ),
     /// Notifications: whether they quote the message.
     NoticeText,
+    /// A control of the page about calls.
+    Call(crate::settingsui::calls::CallsPress),
     /// Graphics: the ring's lean (D20).
     TableLean(baylee_client_core::tableview::RingLean),
     /// Controls: whether the interface is made for a finger or a mouse.
@@ -549,6 +551,12 @@ impl SettingsPress {
             SettingsPress::ToggleMotion => {
                 let mut edit = prefs.edit();
                 edit.reduce_motion = !edit.reduce_motion;
+            }
+            SettingsPress::Call(press) => {
+                let page = &mut state.bypass_change_detection().settings_view.calls;
+                if press.handle(page, prefs, settings.as_deref_mut()) {
+                    state.set_changed();
+                }
             }
             SettingsPress::NoticeText => {
                 let mut edit = prefs.edit();

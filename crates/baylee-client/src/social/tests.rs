@@ -2594,6 +2594,7 @@ mod stacking {
     fn in_the_lobby_sheets_and_toasts_stand_with_the_shells() {
         assert!(lobby_z(50) >= z::SHEET, "a chat sheet under the shell's");
         assert_eq!(lobby_z(40), z::TOAST, "a chat toast with the shell's");
+        assert!(lobby_z(41) > z::TOAST, "a call's sheet under the call");
         for offset in [50, 40] {
             assert!(
                 lobby_z(offset) > lobby_z(60),

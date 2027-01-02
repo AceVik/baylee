@@ -17,8 +17,8 @@ use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
 pub(crate) const ORDER: TabOrder = TabOrder {
     name: "chat",
     stops: &[
-        "tab", "more", "older", "larger", "fold", "close", "attach", "faces", "back", "delete",
-        "row", "answer",
+        "tab", "more", "older", "call", "larger", "fold", "close", "attach", "faces", "back",
+        "delete", "row", "answer",
     ],
     modal: true,
 };
@@ -86,7 +86,7 @@ pub(super) struct Landed {
 #[allow(clippy::type_complexity)] // the stops with what they do
 pub(super) fn land(
     mut ui: ResMut<ChatUi>,
-    stops: Query<(Entity, &Stop, &ChatPress), With<Walks>>,
+    stops: Query<(Entity, &Stop, Option<&ChatPress>), With<Walks>>,
     mut focus: ResMut<InputFocus>,
     mut visible: ResMut<InputFocusVisible>,
     mut remembered: ResMut<Remembered>,
@@ -131,14 +131,14 @@ pub(super) fn land(
         match ui.older {
             Some(Older::List) => stops
                 .iter()
-                .find(|(.., press)| Some(*press) == read.as_ref())
+                .find(|(.., press)| press.is_some() && *press == read.as_ref())
                 .or_else(|| first("row"))
                 .or_else(|| first("back")),
             Some(Older::Talks) => first("row").or_else(|| first("back")),
             Some(Older::Table(_)) => first("back"),
             None => door.or_else(|| {
                 let shown = ChatPress::Tab(ui.view.clone());
-                stops.iter().find(|(.., press)| **press == shown)
+                stops.iter().find(|(.., press)| *press == Some(&shown))
             }),
         }
     } else {

@@ -1531,8 +1531,8 @@ impl Social {
         let key = toast.line.as_ref()?;
         let line = self.conversation(&key.conv)?.line(&key.id)?;
         match &line.kind {
-            LineKind::Message { from, mine, body } if !*mine && !line.hidden => {
-                Some((from.clone(), self.in_short(body, lang)))
+            LineKind::Message { from, mine, .. } if !*mine && !line.hidden => {
+                Some((from.clone(), self.in_short(line, lang)?))
             }
             _ => None,
         }
@@ -1712,16 +1712,25 @@ impl Social {
         }
     }
 
-    /// One short line of `body` ([`Body::preview`]).
+    /// One short line of what `line` says ([`Body::preview`]), in the reader's
+    /// own words where the line has a meaning beside its text. `None` for a line
+    /// that is no message.
     #[must_use]
-    pub fn in_short(&self, body: &Body, lang: Lang) -> Body {
-        body.invitation().map_or_else(
-            || body.preview(),
-            |to| Body {
-                text: self.invitation_line(to, lang),
-                ..Body::default()
-            },
-        )
+    pub fn in_short(&self, line: &ChatLine, lang: Lang) -> Option<Body> {
+        let LineKind::Message { mine, body, .. } = &line.kind else {
+            return None;
+        };
+        let text = if let Some(to) = body.invitation() {
+            self.invitation_line(to, lang)
+        } else if let Some(film) = body.missed_call() {
+            super::missed::said(film, *mine).text(lang).to_owned()
+        } else {
+            return Some(body.preview());
+        };
+        Some(Body {
+            text,
+            ..Body::default()
+        })
     }
 
     /// The draft last told by [`Self::on_draft`].

@@ -20,7 +20,8 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use baylee_client_core::social::{CallLetter, CannotCall, Social};
+use baylee_client_core::calls::Callers;
+use baylee_client_core::social::{CallLetter, CannotCall, Intent, Social};
 use baylee_phone::sound::{self, Sound, Wish, device};
 use baylee_phone::{Device, Look, News, Order, Phone, Strength, Treatment};
 use baylee_protocol::social::Status;
@@ -33,6 +34,7 @@ use super::call::state::{
     self, Call, Calls, Devices, End, Line, Press, Quality, Side, Stage as Shown,
 };
 use super::{OsEntropy, SocialHost, driver, now_ms};
+use crate::settings::ClientSettings;
 use post::Post;
 
 /// Has the game look what there is, also when it stands still.
@@ -488,8 +490,13 @@ impl Exchange {
                     }
                 }
                 News::Missed { tag, film } => {
-                    // JOIN: host.act(Intent::MissedCall { tag: name(tag), film })
-                    let _ = (tag, film, self.anew);
+                    // A ring that only begins once more was not missed.
+                    if !self.anew {
+                        host.act(Intent::MissedCall {
+                            tag: name(tag),
+                            film,
+                        });
+                    }
                 }
                 News::Over(end) => {
                     if let Some(call) = calls.call.as_mut().filter(|_| !self.anew) {
@@ -630,17 +637,22 @@ impl Exchange {
 }
 
 /// What the player has chosen about calls.
-fn wants(machine: Option<&Social>, _settings: Option<&crate::settings::ClientSettings>) -> Wants {
+fn wants(machine: Option<&Social>, settings: Option<&ClientSettings>) -> Wants {
     let Some(machine) = machine else {
         return Wants::default();
     };
+    let (account, own) = (machine.prefs(), settings.map(|settings| &settings.calls));
     Wants {
         hidden: machine.status() == Status::Invisible,
-        direct: true,
-        nobody: false,
-        wish: Wish::default(),
-        headphones: false,
-        quiet: true,
+        // Nobody's address is shown before they have said that it may be.
+        direct: own.is_some_and(|own| own.direct) && !account.calls_relayed,
+        nobody: account.callers == Callers::Nobody,
+        wish: Wish {
+            heard: own.and_then(|own| own.microphone.clone()),
+            played: own.and_then(|own| own.speaker.clone()),
+        },
+        headphones: own.is_some_and(|own| own.headphones),
+        quiet: own.is_none_or(|own| own.quiet_noise),
     }
 }
 
@@ -650,7 +662,7 @@ fn connect(
     mut calls: ResMut<Calls>,
     mut devices: ResMut<Devices>,
     mut presses: MessageReader<Press>,
-    settings: Option<Res<crate::settings::ClientSettings>>,
+    settings: Option<Res<ClientSettings>>,
     door: Option<Res<EventLoopProxyWrapper>>,
     watch: Option<ResMut<crate::quality::Watch>>,
 ) {

@@ -52,7 +52,7 @@ fn the_current_presence_and_actions_come_from_the_contact() {
     };
     let preview = |host: &SocialHost| {
         let mut card = Preview::person("Bob#0012".into(), false);
-        fill(&mut card, None, Some(host), None, false, Lang::De);
+        fill(&mut card, None, Some(host), None, None, false, Lang::De);
         card
     };
     let online = preview(&host);

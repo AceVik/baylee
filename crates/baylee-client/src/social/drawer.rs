@@ -70,6 +70,11 @@ pub(crate) enum DrawerPress {
     Whisper(String),
     Visit(Visit),
     InviteToTable(String),
+    /// Call a friend, with a picture or without.
+    Ring {
+        tag: String,
+        film: bool,
+    },
     More(String),
     Nickname(String),
     Safety(String),
@@ -745,7 +750,11 @@ fn presses(
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
     lobby: Option<Res<crate::lobby::LobbyState>>,
-    (mut more, mut menu_at): (Local<Option<String>>, Option<ResMut<DrawerMenuAt>>),
+    (mut more, mut menu_at, mut rings): (
+        Local<Option<String>>,
+        Option<ResMut<DrawerMenuAt>>,
+        Option<super::call::ask::Asks>,
+    ),
     (windows, scale, zoom): (
         Query<&Window>,
         Option<Res<UiScale>>,
@@ -833,6 +842,13 @@ fn presses(
             }
             DrawerPress::Visit(visit) => {
                 visit.press(&mut host, lobby.as_deref(), ui.at_table);
+                *more = None;
+                ui.drawer_menu = None;
+            }
+            DrawerPress::Ring { tag, film } => {
+                if let Some(rings) = &mut rings {
+                    rings.ask(super::call::state::Press::Ring { tag, film });
+                }
                 *more = None;
                 ui.drawer_menu = None;
             }
