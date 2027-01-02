@@ -1,6 +1,6 @@
 //! A decoder of Media Foundation's.
 
-use std::mem::ManuallyDrop;
+use std::{mem::ManuallyDrop, thread, time::Duration};
 
 use windows::{
     Win32::{
@@ -48,6 +48,11 @@ const MOST: u32 = 64 << 20;
 /// takes one for complete when the next one begins, and would always keep the
 /// last one of a call.
 const NEXT: [u8; 7] = [0, 0, 0, 1, 35 << 1, 1, 0x50];
+
+/// How often a call's picture is asked for once more, and how long after the
+/// last time. After some 50 ms it is not made.
+const AGAIN: usize = 100;
+const SOON: Duration = Duration::from_micros(500);
 
 /// Where a picture is that came out.
 enum Out {
@@ -299,6 +304,23 @@ fn starts_at_its_corner(kind: &IMFMediaType) -> bool {
     told.is_err() || area[..8] == [0; 8]
 }
 
+/// What `ask` has for a call, which cannot go on without it. On a machine that
+/// has much to do the system's decoder says now and then that it wants more,
+/// and has the picture a millisecond later.
+fn in_time<T>(
+    live: bool,
+    mut ask: impl FnMut() -> Result<Option<T>>,
+    mut wait: impl FnMut(),
+) -> Result<Option<T>> {
+    for _ in 0..if live { AGAIN } else { 0 } {
+        if let Some(there) = ask()? {
+            return Ok(Some(there));
+        }
+        wait();
+    }
+    ask()
+}
+
 impl super::super::Decoder for Session {
     fn push(&mut self, coded: &[u8], ms: u32) -> std::result::Result<(), Refused> {
         let failed = || failed("a picture");
@@ -338,13 +360,20 @@ impl super::super::Decoder for Session {
         look: &mut dyn FnMut(&Surface<'_>),
     ) -> std::result::Result<bool, Refused> {
         let failed = || failed("a picture");
-        let at = loop {
-            if let Some(at) = self.there.iter().position(|(at, _)| *at == ms) {
-                break at;
-            }
-            if !self.pull().map_err(failed())? {
-                return Ok(false);
-            }
+        let found = in_time(
+            self.live,
+            || loop {
+                if let Some(at) = self.there.iter().position(|(at, _)| *at == ms) {
+                    return Ok(Some(at));
+                }
+                if !self.pull()? {
+                    return Ok(None);
+                }
+            },
+            || thread::sleep(SOON),
+        );
+        let Some(at) = found.map_err(failed())? else {
+            return Ok(false);
         };
         match (self.there.swap_remove(at).1, &mut self.card) {
             (Out::Card(picture), Some(card)) => card.read(picture, look).map_err(failed())?,
@@ -368,5 +397,30 @@ impl super::super::Decoder for Session {
         self.say(MFT_MESSAGE_COMMAND_FLUSH)
             .and_then(|()| self.say(MFT_MESSAGE_NOTIFY_START_OF_STREAM))
             .map_err(failed("a new start"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AGAIN, in_time};
+
+    #[test]
+    fn a_call_waits_a_moment_for_its_picture_and_a_file_does_not() {
+        let asked = |live: bool, there: usize| {
+            let (mut asked, mut waited) = (0, 0);
+            let found = in_time(
+                live,
+                || {
+                    asked += 1;
+                    Ok((asked > there).then_some(asked))
+                },
+                || waited += 1,
+            );
+            (found.unwrap(), waited)
+        };
+        assert_eq!(asked(true, 0), (Some(1), 0));
+        assert_eq!(asked(true, 2), (Some(3), 2));
+        assert_eq!(asked(true, usize::MAX), (None, AGAIN));
+        assert_eq!(asked(false, 2), (None, 0));
     }
 }
