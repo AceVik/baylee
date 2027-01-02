@@ -105,10 +105,12 @@ impl Tx<'_> {
     ) -> Option<String> {
         let block = self.block_line.as_ref().map(|(role, ..)| *role);
         match (permanent_defined, controller_defined, block) {
-            (None | Some("Targeted"), Some("TargetedController"), _) if targets_here => {
-                Self::effect_target(chain)
-                    .filter(|target| target.starts_with("TargetSpec::Object("))
-            }
+            (
+                None | Some("Targeted"),
+                Some("TargetedController" | "ParentTargetedController"),
+                _,
+            ) if targets_here => Self::effect_target(chain)
+                .filter(|target| target.starts_with("TargetSpec::Object(")),
             (
                 Some("ParentTarget" | "ParentTargeted"),
                 Some("TargetedController" | "ParentTargetController"),

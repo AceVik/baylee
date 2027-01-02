@@ -1213,7 +1213,7 @@ impl Tx<'_> {
             {
                 return Some("Amount::ManaSpentToCast".to_string());
             }
-            if def == "Tapped$CardPower" && !self.on_a_spell {
+            if matches!(def, "Tapped$CardPower" | "TappedCards$CardPower") && !self.on_a_spell {
                 return Some("Amount::TappedPower".to_string());
             }
             if matches!(

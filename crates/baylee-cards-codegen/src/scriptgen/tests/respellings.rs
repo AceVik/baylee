@@ -188,3 +188,101 @@ fn this_targeted_player_as_controller_reads_as_before() {
         &line("ControlledBy ThisTargetedPlayer"),
     );
 }
+
+/// "Change the target of target spell" takes another legal target if there
+/// is one (CR 115.7a): `Different$ True` says so since December 2026, and
+/// `Effect::ChangeTarget` has always played it. On a line that only offers
+/// new targets the word would mean something else, and is refused.
+#[test]
+fn a_changed_target_is_another_target() {
+    let spell = |words: &str| {
+        format!(
+            "Name:Turn Proxy\nManaCost:3 R\nTypes:Instant\n\
+             A:SP$ ChangeTargets | {words}TargetType$ Spell.singleTarget | ValidTgts$ Card"
+        )
+    };
+    let body = reads_alike("any spell", &spell(""), &spell("Different$ True | "));
+    assert!(body.abilities[0].contains("Effect::ChangeTarget { to: &Filter::Any }"));
+    assert!(refused(&spell("Different$ True | Optional$ True | ")));
+    assert!(refused(&spell("Different$ Sometimes | ")));
+
+    let creature = |words: &str| {
+        format!(
+            "Name:Shift Proxy\nManaCost:1 U\nTypes:Instant\n\
+             A:SP$ ChangeTargets | {words}TargetType$ Spell | ValidTgts$ Spell | \
+             ConditionTargetValidTargeting$ Creature.inZoneBattlefield | \
+             ConditionTargetsSingleTarget$ True | TargetRestriction$ Creature.Other"
+        )
+    };
+    let body = reads_alike(
+        "to a creature",
+        &creature(""),
+        &creature("Different$ True | "),
+    );
+    assert!(body.abilities[0].contains("Effect::ChangeOneTarget {"));
+}
+
+/// The creature tapped as the cost is called `TappedCards` now.
+#[test]
+fn the_power_of_the_creature_tapped_for_the_cost() {
+    let card = |tapped: &str| {
+        format!(
+            "Name:Haul Proxy\nManaCost:4\nTypes:Artifact Creature Golem\nPT:0/3\n\
+             A:AB$ Pump | Cost$ tapXType<1/Creature> | NumAtt$ +X\nSVar:X:{tapped}$CardPower"
+        )
+    };
+    let body = reads_alike("tapped", &card("Tapped"), &card("TappedCards"));
+    assert!(body.abilities[0].contains("Amount::TappedPower"));
+}
+
+/// Damage to a creature and to its controller, where the second line names
+/// the target of the first as its parent's.
+#[test]
+fn damage_to_the_controller_of_the_parents_target() {
+    let card = |who: &str| {
+        format!(
+            "Name:Splash Proxy\nManaCost:1 R\nTypes:Instant\n\
+             A:SP$ DealDamage | ValidTgts$ Creature | NumDmg$ 1 | DamageMap$ True | SubAbility$ Both\n\
+             SVar:Both:DB$ DealDamage | NumDmg$ 2 | Defined$ {who} | SubAbility$ Deal\n\
+             SVar:Deal:DB$ DamageResolve\n\
+             Oracle:Splash Proxy deals 1 damage to target creature and 2 damage to that creature's controller."
+        )
+    };
+    let body = reads_alike(
+        "controller",
+        &card("TargetedController"),
+        &card("ParentTargetedController"),
+    );
+    assert!(body.abilities[0].contains("Effect::DamagePermanentAndController {"));
+}
+
+/// "If you search your library this way, shuffle" after a search that may be
+/// repeated: the script remembers who searched, not what was found, so a
+/// search that found nothing shuffles too. The shuffle read before had no
+/// condition either, as both stand behind "you may".
+#[test]
+fn a_repeated_search_shuffles_for_who_searched() {
+    let card = |remembers: &str, shuffle: &str| {
+        format!(
+            "Name:Scout Proxy\nManaCost:2 W\nTypes:Creature Goblin\nPT:3/3\n\
+             T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | \
+             CheckSVar$ X | SVarCompare$ GTY | OptionalDecider$ You | Execute$ First\n\
+             SVar:First:DB$ ChangeZone | Origin$ Library | Destination$ Battlefield | ChangeType$ Land.Forest | \
+             ChangeNum$ 1 | {remembers}$ True | Tapped$ True | NoShuffle$ True | SubAbility$ Again\n\
+             SVar:Again:DB$ ChangeZone | Optional$ True | Origin$ Library | Destination$ Battlefield | \
+             ConditionCheckSVar$ X | ConditionSVarCompare$ GTY | ChangeType$ Land.Forest | ChangeNum$ 1 | \
+             {remembers}$ True | Tapped$ True | NoShuffle$ True | SubAbility$ Mix\n\
+             SVar:Mix:DB$ Shuffle | {shuffle} | SubAbility$ Forget\n\
+             SVar:Forget:DB$ Cleanup | ClearRemembered$ True\n\
+             SVar:X:PlayerCountOpponents$HighestValid Land.YouCtrl\nSVar:Y:Count$Valid Land.YouCtrl"
+        )
+    };
+    let found = "Defined$ You | ConditionDefined$ Remembered | ConditionPresent$ Card | ConditionCompare$ GE1";
+    let body = reads_alike(
+        "repeated search",
+        &card("RememberChanged", found),
+        &card("RememberSearcher", "Defined$ Player.IsRemembered"),
+    );
+    assert!(body.abilities[0].contains("Effect::ShuffleLibrary { who: PlayerRel::You }"));
+    assert!(refused(&card("RememberSearcher", "Defined$ You")));
+}

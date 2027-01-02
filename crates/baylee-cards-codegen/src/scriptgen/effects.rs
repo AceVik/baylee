@@ -18815,6 +18815,14 @@ impl Tx<'_> {
         targets_here: bool,
         single_target: bool,
     ) -> Option<Vec<String>> {
+        // "Change the target" takes another legal target if there is one (CR
+        // 115.7a), which is what `Effect::ChangeTarget` does. An offer to
+        // choose new targets has no such word.
+        if p.has("Different")
+            && (p.has("Optional") || p.take("Different").as_deref() != Some("True"))
+        {
+            return None;
+        }
         if let Some(effects) =
             self.lane_effects_change_one_target(p, target.filter(|_| targets_here && single_target))
         {

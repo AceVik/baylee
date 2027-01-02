@@ -1671,6 +1671,7 @@ impl Tx<'_> {
             && p.peek("Origin") == Some("Library")
             && (p.peek("Shuffle") == Some("False") || p.peek("NoShuffle") == Some("True"))
             && !p.has("RememberChanged")
+            && !p.has("RememberSearcher")
             && !p.has("Imprint")
             && matches!(p.peek("DefinedPlayer"), None | Some("You"))
             && sub.is_some()
@@ -1691,6 +1692,7 @@ impl Tx<'_> {
             && p.peek("Origin") == Some("Library")
             && (p.peek("Shuffle") == Some("False") || p.peek("NoShuffle") == Some("True"))
             && !p.has("RememberChanged")
+            && !p.has("RememberSearcher")
             && !p.has("Imprint")
             && matches!(p.peek("DefinedPlayer"), None | Some("You"))
             && sub.is_some()
@@ -2797,7 +2799,10 @@ impl Tx<'_> {
                 && !p.has("ConditionDefined")
                 && ((api == "Mill" && p.peek("RememberMilled") == Some("True"))
                     || (matches!(api.as_str(), "ChangeZone" | "ChangeZoneAll")
-                        && p.peek("RememberChanged") == Some("True")))
+                        && p.peek("RememberChanged") == Some("True"))
+                    || (api == "ChangeZone"
+                        && p.peek("NoShuffle") == Some("True")
+                        && p.peek("RememberSearcher") == Some("True")))
             {
                 let saved_p = p.clone();
                 let saved_sub = sub.clone();
@@ -14474,6 +14479,22 @@ impl Tx<'_> {
         )])
     }
 
+    /// Whether a shuffle asks for the search before it, in the words that go
+    /// with what that search remembered: a card found, or its searcher.
+    fn shuffles_if_you_searched(p: &mut Params, remembers: &str) -> bool {
+        let shuffler = p.take("Defined");
+        if remembers == "RememberSearcher" {
+            return shuffler.as_deref() == Some("Player.IsRemembered");
+        }
+        shuffler.as_deref() == Some("You")
+            && p.take("ConditionDefined").as_deref() == Some("Remembered")
+            && p.take("ConditionPresent").as_deref() == Some("Card")
+            && matches!(
+                p.take("ConditionCompare").as_deref(),
+                None | Some("GE1" | "GT0")
+            )
+    }
+
     /// Lowers "search your library ... don't shuffle, then if <cond>, you may repeat
     /// this process once; if you searched your library this way, shuffle" (*Claim Jumper*)
     /// using `Effect::SearchLibraryBeforeShuffle` + `Effect::ShuffleLibrary`.
@@ -14485,8 +14506,14 @@ impl Tx<'_> {
         targets_here: bool,
     ) -> Option<Vec<String>> {
         let mut p1 = p.clone();
+        // What the shuffle asks about: a card found, or who searched at all.
+        let remembers = if p1.has("RememberSearcher") {
+            "RememberSearcher"
+        } else {
+            "RememberChanged"
+        };
         if p1.take("NoShuffle").as_deref() != Some("True")
-            || p1.take("RememberChanged").as_deref() != Some("True")
+            || p1.take(remembers).as_deref() != Some("True")
         {
             return None;
         }
@@ -14503,7 +14530,7 @@ impl Tx<'_> {
             || p2.peek("Origin") != Some("Library")
             || p2.peek("Destination") != Some("Battlefield")
             || p2.take("NoShuffle").as_deref() != Some("True")
-            || p2.take("RememberChanged").as_deref() != Some("True")
+            || p2.take(remembers).as_deref() != Some("True")
             || p2.take("Optional").as_deref() != Some("True")
         {
             return None;
@@ -14521,15 +14548,7 @@ impl Tx<'_> {
         let s3_body = self.svars.get(s3_name.trim())?.clone();
         let (s3_api, mut p3) = Params::parse(&s3_body)?;
         p3.drop_prose();
-        if s3_api != "Shuffle"
-            || p3.take("Defined").as_deref() != Some("You")
-            || p3.take("ConditionDefined").as_deref() != Some("Remembered")
-            || p3.take("ConditionPresent").as_deref() != Some("Card")
-            || !matches!(
-                p3.take("ConditionCompare").as_deref(),
-                None | Some("GE1" | "GT0")
-            )
-        {
+        if s3_api != "Shuffle" || !Self::shuffles_if_you_searched(&mut p3, remembers) {
             return None;
         }
         let trailing = p3.take("SubAbility");
