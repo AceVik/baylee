@@ -59,6 +59,18 @@ pub(crate) struct Entry {
     pub(crate) deck: Option<crate::world::decks::Session>,
 }
 
+impl super::LobbyState {
+    /// The account's session at the gateway it is signed in to, where nothing
+    /// is left to agree to. Another sign-in or gateway is another one.
+    pub(crate) fn world_session(&self) -> Option<(u64, u64)> {
+        (self.can_play_online()
+            && !self.gateway.is_empty()
+            && !self.terms.up()
+            && !self.central_terms_pending())
+        .then_some((self.gateway_epoch, self.lobby.session_serial()))
+    }
+}
+
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 impl super::LobbyState {
     /// The lobby feed and the world socket can receive the same revocation.
@@ -77,14 +89,6 @@ impl super::LobbyState {
         if matches!(self.lobby.screen(), super::Screen::Table) && self.lobby.awaiting().is_none() {
             super::http::dispatch(self, mailbox, Some(super::LobbyRequest::ListSeats));
         }
-    }
-
-    pub(crate) fn world_session(&self) -> Option<(u64, u64)> {
-        (self.can_play_online()
-            && !self.gateway.is_empty()
-            && !self.terms.up()
-            && !self.central_terms_pending())
-        .then_some((self.gateway_epoch, self.lobby.session_serial()))
     }
 
     pub(crate) fn can_adventure(&self) -> bool {
