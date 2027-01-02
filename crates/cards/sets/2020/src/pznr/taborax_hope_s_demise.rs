@@ -15,10 +15,7 @@ static TRIGGER1: Filter = Filter::And(&[
     Filter::ControlledByYou,
 ]);
 
-static COND2: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::HasSubtype(subtypes::creature::CLERIC),
-]);
+static COND2: Filter = Filter::HasSubtype(subtypes::creature::CLERIC);
 
 card!(
     index = index::TABORAX_HOPE_S_DEMISE,

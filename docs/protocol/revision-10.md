@@ -38,4 +38,26 @@ take their number from what died, from a target or from a payment like every
 other instruction (CR 608.2h). Below revision 10 such a number was 0 there, so
 Dead Man's Chest exiled nothing.
 
+## Sixty cards read as they are printed
+
+Their old definitions are in `crates/cards/src/legacy/r9_*.rs`.
+
+- **"Warriors" are all permanents of that type**, kindred ones included
+  (CR 109.2, 308.2): The Curse of Fenric's third chapter may choose one that is no
+  creature. In the other 28 the subject is always a creature.
+- **"Your hand" is yours**: a card cast from another player's hand was cast
+  "from anywhere other than your hand" (Vega, the Watcher and 12 more).
+- **"Activate only once" is no exhaust ability** (CR 702.177a): Possessed Goat,
+  Goblin Ski Patrol and 7 more.
+- Sun Droplet triggers without a counter on it, and Killian, Ink Duelist makes
+  no spell cheaper that targets a creature card in a graveyard.
+- Jace's Mindseeker asks about the spell, so the sorcery half of a creature card
+  may be cast.
+- Nobody who can't draw that many cards chooses to (CR 121.3): Will of the
+  Jeskai, Arc of Fortune.
+- Myth Realized and Beorn's Hospitality gain the ability that sets their power
+  and toughness, and can lose it.
+- Floodpits Drowner and its target are shuffled in as one event, and the players
+  of Hired Giant choose before anybody searches (CR 101.4).
+
 No question is new.

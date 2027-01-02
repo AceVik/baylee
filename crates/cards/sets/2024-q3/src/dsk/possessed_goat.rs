@@ -38,6 +38,6 @@ card!(
                 Duration::Indefinitely
             )
         ],
-        limit = ActivationLimit::Exhaust
+        limit = ActivationLimit::OncePerPermanent
     ),],
 );

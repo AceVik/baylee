@@ -8,6 +8,9 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
+static TARGET_COST1: Filter =
+    Filter::And(&[Filter::CREATURE, Filter::InZone(ZoneRef::Battlefield)]);
+
 card!(
     index = index::KILLIAN_INK_DUELIST,
     oracle_id = "e233cb5b-7237-4271-8157-9179cc897b6c",
@@ -30,7 +33,7 @@ card!(
         Modifier::ReduceCostIfTargets {
             who: PlayerRel::You,
             spell_filter: &Filter::Any,
-            target_filter: &Filter::CREATURE,
+            target_filter: &TARGET_COST1,
             reduction: mana!("{2}"),
             abilities: false
         }

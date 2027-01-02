@@ -56,7 +56,12 @@ card!(
                 ),
                 Effect::continuous(
                     &Filter::This,
-                    Modifier::SetPTToCount(PtCount::CountersOnThis(CounterKind::Lore)),
+                    Modifier::GrantStatic {
+                        filter: &Filter::This,
+                        modifier: &Modifier::SetPTToCount(PtCount::CountersOnThis(
+                            CounterKind::Lore
+                        ))
+                    },
                     Duration::UntilEndOfTurn
                 )
             ]

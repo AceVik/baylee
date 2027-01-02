@@ -22,18 +22,17 @@ card!(
     ),],
     abilities = &[triggered!(
         Trigger::ETB,
-        &[Effect::ForEachPlayer {
-            players: PlayerRel::EachOtherPlayer,
-            effects: &[Effect::MayDoFor {
-                player: PlayerRel::EventPlayer,
-                effects: &[Effect::SearchLibraryOf {
-                    library: PlayerRel::EventPlayer,
-                    owner_searches: true,
-                    filter: &Filter::LAND,
-                    mana_value: None,
-                    finds: &[Find::BATTLEFIELD],
-                    optional: false
-                }]
+        &[Effect::CaptureAffected {
+            first: &[Effect::AskPlayers {
+                players: PlayerRel::EachOtherPlayer,
+                needs: AskNeeds::Search
+            }],
+            then: &[Effect::PlayersSearch {
+                players: PlayerRel::RememberedPlayer,
+                filter: &Filter::LAND,
+                count: Amount::Fixed(1),
+                find: &Find::BATTLEFIELD,
+                shuffle: SearchShuffle::Searched
             }]
         }]
     ),],

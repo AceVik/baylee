@@ -34,6 +34,6 @@ card!(
             },
             Effect::draw(1)
         ],
-        limit = ActivationLimit::Exhaust
+        limit = ActivationLimit::OncePerPermanent
     ),],
 );

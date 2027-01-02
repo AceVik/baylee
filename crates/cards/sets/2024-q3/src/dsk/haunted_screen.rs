@@ -54,7 +54,7 @@ card!(
                 ),
                 Effect::continuous(&Filter::This, Modifier::SetPT(0, 0), Duration::Indefinitely)
             ],
-            limit = ActivationLimit::Exhaust
+            limit = ActivationLimit::OncePerPermanent
         ),
     ],
 );

@@ -33,10 +33,7 @@ card!(
     ),],
     abilities = &[
         static_ability!(
-            Filter::And(&[
-                Filter::CREATURE,
-                Filter::HasSubtype(subtypes::creature::WARRIOR)
-            ]),
+            Filter::HasSubtype(subtypes::creature::WARRIOR),
             Modifier::CantBeBlockedBy(&BLOCKER1)
         ),
         modal_activated!(

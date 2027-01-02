@@ -51,7 +51,6 @@ card!(
         ),
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::AttachedToBySource,
                 Filter::HasSubtype(subtypes::creature::WIZARD)
             ]),

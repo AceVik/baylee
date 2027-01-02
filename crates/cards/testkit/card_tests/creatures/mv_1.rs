@@ -180,6 +180,7 @@ mod phyrexian_battleflies;
 mod plagued_rusalka;
 mod planar_guide;
 mod plated_sliver;
+mod possessed_goat;
 mod pouncing_jaguar;
 mod putrid_imp;
 mod quirion_ranger;

@@ -10,14 +10,8 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static CHECK1: Filter = Filter::Or(&[
-    Filter::And(&[
-        Filter::CREATURE,
-        Filter::HasSubtype(subtypes::creature::WOLF),
-    ]),
-    Filter::And(&[
-        Filter::CREATURE,
-        Filter::HasSubtype(subtypes::creature::WEREWOLF),
-    ]),
+    Filter::HasSubtype(subtypes::creature::WOLF),
+    Filter::HasSubtype(subtypes::creature::WEREWOLF),
 ]);
 
 card!(

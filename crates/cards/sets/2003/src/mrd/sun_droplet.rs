@@ -37,8 +37,7 @@ card!(
                     },
                     Effect::gain_life(1)
                 ]
-            }],
-            condition = Some(Condition::CountersOnSelf(CounterKind::Charge, 1))
+            }]
         ),
     ],
 );

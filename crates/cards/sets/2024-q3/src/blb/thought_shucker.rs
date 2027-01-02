@@ -29,7 +29,7 @@ card!(
             },
             Effect::draw(1)
         ],
-        limit = ActivationLimit::Exhaust,
+        limit = ActivationLimit::OncePerPermanent,
         condition = Some(Condition::GraveyardCountAtLeast(7))
     ),],
 );

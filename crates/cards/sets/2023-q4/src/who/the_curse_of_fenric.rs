@@ -10,10 +10,7 @@ use crate::generated_tokens;
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static TARGET1: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::HasSubtype(subtypes::creature::MUTANT),
-]);
+static TARGET1: Filter = Filter::HasSubtype(subtypes::creature::MUTANT);
 
 static TARGET2: Filter = Filter::And(&[Filter::CREATURE, Filter::Named("Fenric")]);
 

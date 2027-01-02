@@ -43,6 +43,6 @@ card!(
             )
         ],
         target = Some(TargetSpec::Object(&Filter::ControlledByYou)),
-        limit = ActivationLimit::Exhaust
+        limit = ActivationLimit::OncePerPermanent
     ),],
 );

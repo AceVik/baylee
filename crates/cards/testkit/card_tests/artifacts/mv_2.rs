@@ -98,6 +98,7 @@ mod sphere_of_resistance;
 mod staff_of_the_storyteller;
 mod star_compass;
 mod steamclaw;
+mod sun_droplet;
 mod sword_of_the_chosen;
 mod talisman_of_dominance;
 mod talisman_of_impulse;

@@ -29,7 +29,7 @@ card!(
             )],
             timing = ActivationTiming::SorcerySpeed,
             target = Some(TargetSpec::Object(&TARGET1)),
-            limit = ActivationLimit::Exhaust
+            limit = ActivationLimit::OncePerPermanent
         ),
     ],
 );

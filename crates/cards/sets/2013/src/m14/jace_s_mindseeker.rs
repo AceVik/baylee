@@ -37,27 +37,16 @@ card!(
                 amount: Amount::Fixed(5),
                 target: PlayerRel::Chosen
             }],
-            then: &[Effect::ChooseCardEx {
-                chooser: PlayerRel::You,
-                zone: ChooseZone::Remembered,
+            then: &[Effect::Play {
+                source: PlaySource::Remembered,
                 filter: &PLAY_REM1,
-                min: 0,
-                max: Amount::Fixed(1),
-                reveal_chosen: false,
-                movement: ChooseMove::None,
-                not_chosen_movement: ChooseMove::None,
-                then: &[Effect::Play {
-                    source: PlaySource::Subject(TargetSpec::EventObject),
-                    filter: &Filter::Any,
-                    controller: PlayerRel::You,
-                    count: PlayCount::One,
-                    cost: PlayCostMode::WithoutPayingManaCost,
-                    cast_only: true,
-                    copy: false,
-                    exile_instead_of_graveyard: false,
-                    optional: false
-                }],
-                for_unchosen: &[]
+                controller: PlayerRel::You,
+                count: PlayCount::One,
+                cost: PlayCostMode::WithoutPayingManaCost,
+                cast_only: true,
+                copy: false,
+                exile_instead_of_graveyard: false,
+                optional: true
             }]
         }],
         targets = Some(TargetReq::one(TargetSpec::AnyOpponent))

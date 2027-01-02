@@ -3,6 +3,22 @@
 Dated entries, newest first. What to ask of a card is in
 [How to review a card](../cards/learnings.md).
 
+## 2027-01-02 — Sixty playable cards read again
+
+A full run keeps a playable card's definition and lists the cards it reads
+differently now. All 222 of that list were compared with their printed text.
+Sixty were wrong and are right from
+[rules revision 10](../protocol/revision-10.md#sixty-cards-read-as-they-are-printed)
+on. The others say the same in other words and stay.
+
+- **A card on that list can also show a fault of the reader.** Seven energy cards
+  ("you may pay {E}{E}. When you do") would have let a player pay a part, Lunar
+  Rejection's brackets hid the word "creature", and an Aura for a creature or
+  Vehicle lost its Vehicle. Read the list after each change of the reader.
+- **`optional` beside a search with a stated quality says nothing**: such a search
+  may always find nothing (CR 701.23b). The 124 cards that differ in that word
+  alone stay as they are. None of them searches for "a card".
+
 ## 2027-01-02 — The reader: what a player or a permanent does
 
 60 cards, all read from the scripts: "whenever you proliferate", "complete a
@@ -32,7 +48,7 @@ battlefield". The words are in
   with each instruction that takes it.
 - **"Activate only once" is no exhaust ability** (CR 702.177a). Both can be used
   once, but only one of them is heard by "whenever you activate an exhaust
-  ability". Cards already playable keep their reading for now.
+  ability".
 
 ## 2027-01-02 — The reader: triggers on one kind of event
 

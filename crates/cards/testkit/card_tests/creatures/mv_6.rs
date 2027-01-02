@@ -76,6 +76,7 @@ mod hand_of_justice;
 mod hela_mistress_of_darkness;
 mod hill_giant_herdgorger;
 mod hunding_gjornersen;
+mod jace_s_mindseeker;
 mod jareth_leonine_titan;
 mod jedit_s_dragoons;
 mod jhovall_queen;

@@ -43,7 +43,6 @@ card!(
         ),
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::AttachedToBySource,
                 Filter::HasSubtype(subtypes::creature::DETECTIVE),
                 Filter::ControlledByYou
@@ -66,10 +65,7 @@ card!(
             Modifier::SetPT(1, 1)
         ),
         static_ability!(
-            Filter::And(&[
-                Filter::CREATURE,
-                Filter::HasSubtype(subtypes::creature::DETECTIVE)
-            ]),
+            Filter::HasSubtype(subtypes::creature::DETECTIVE),
             Modifier::CantBeBlockedBy(&BLOCKER1)
         ),
     ],

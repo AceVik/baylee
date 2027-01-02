@@ -42,7 +42,10 @@ card!(
                 ),
                 Effect::continuous(
                     &Filter::This,
-                    Modifier::SetPTToCount(PtCount::YouControl(&Filter::YOUR_LAND)),
+                    Modifier::GrantStatic {
+                        filter: &Filter::This,
+                        modifier: &Modifier::SetPTToCount(PtCount::YouControl(&Filter::YOUR_LAND))
+                    },
                     Duration::Indefinitely
                 )
             ]

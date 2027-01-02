@@ -38,7 +38,7 @@ card!(
                 effects: &[Effect::SacrificeEvent],
             },
         ],
-        limit = ActivationLimit::Exhaust,
+        limit = ActivationLimit::OncePerPermanent,
         condition = Some(Condition::ControlCount(&SNOW_MOUNTAIN, 1))
     )],
 );

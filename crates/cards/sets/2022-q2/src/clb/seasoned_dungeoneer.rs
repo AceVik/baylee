@@ -14,17 +14,14 @@ static TARGET1: Filter = Filter::Or(&[
         Filter::HasSubtype(subtypes::creature::CLERIC),
     ]),
     Filter::And(&[
-        Filter::CREATURE,
         Filter::Attacking,
         Filter::HasSubtype(subtypes::creature::ROGUE),
     ]),
     Filter::And(&[
-        Filter::CREATURE,
         Filter::Attacking,
         Filter::HasSubtype(subtypes::creature::WARRIOR),
     ]),
     Filter::And(&[
-        Filter::CREATURE,
         Filter::Attacking,
         Filter::HasSubtype(subtypes::creature::WIZARD),
     ]),

@@ -16,10 +16,7 @@ static TARGET1: Filter = Filter::And(&[
 static TRIGGER2: Filter =
     Filter::And(&[Filter::CREATURE, Filter::Another, Filter::ControlledByYou]);
 
-static COND3: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::HasSubtype(subtypes::creature::ELEMENTAL),
-]);
+static COND3: Filter = Filter::HasSubtype(subtypes::creature::ELEMENTAL);
 
 card!(
     index = index::OVERGROWTH_ELEMENTAL,

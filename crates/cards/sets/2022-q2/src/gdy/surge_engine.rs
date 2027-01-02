@@ -67,7 +67,7 @@ card!(
         activated!(
             cost!("{4}{U}{U}"),
             &[Effect::draw(3)],
-            limit = ActivationLimit::Exhaust,
+            limit = ActivationLimit::OncePerPermanent,
             condition = Some(Condition::SourceMatches(&CHECK2))
         ),
     ],

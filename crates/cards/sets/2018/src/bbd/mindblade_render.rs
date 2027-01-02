@@ -6,10 +6,7 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static TRIGGER1: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::HasSubtype(subtypes::creature::WARRIOR),
-]);
+static TRIGGER1: Filter = Filter::HasSubtype(subtypes::creature::WARRIOR);
 
 card!(
     index = index::MINDBLADE_RENDER,

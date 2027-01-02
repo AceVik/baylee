@@ -5,7 +5,10 @@
 
 use baylee_cards_dsl::prelude::*;
 
-static TRIGGER1: Filter = Filter::And(&[Filter::CastFromHand, Filter::ControlledByYou]);
+static TRIGGER1: Filter = Filter::And(&[
+    Filter::And(&[Filter::CastFromHand, Filter::OwnedByYou]),
+    Filter::ControlledByYou,
+]);
 
 static PLAY2: Filter = Filter::And(&[
     Filter::NONLAND,

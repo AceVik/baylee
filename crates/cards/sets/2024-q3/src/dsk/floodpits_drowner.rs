@@ -45,13 +45,7 @@ card!(
         ),
         activated!(
             cost!("{1}{U}", TapSelf),
-            &[
-                Effect::PutSourceOnTopOfLibrary,
-                Effect::ShuffleLibrary {
-                    who: PlayerRel::OwnerOfSource
-                },
-                Effect::ShuffleTargetsIntoOwnersLibraries
-            ],
+            &[Effect::ShuffleSourceAndTargetsIntoOwnersLibraries],
             target = Some(TargetSpec::Object(&TARGET1))
         ),
     ],

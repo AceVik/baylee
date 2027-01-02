@@ -12,8 +12,10 @@ use baylee_core::generated::subtypes;
 static SPEND_ABILITY1: Filter =
     Filter::And(&[Filter::ARTIFACT, Filter::InZone(ZoneRef::Battlefield)]);
 
-static TRIGGER2: Filter =
-    Filter::And(&[Filter::Not(&Filter::CastFromHand), Filter::ControlledByYou]);
+static TRIGGER2: Filter = Filter::And(&[
+    Filter::Not(&Filter::And(&[Filter::CastFromHand, Filter::OwnedByYou])),
+    Filter::ControlledByYou,
+]);
 
 card!(
     index = index::OSGOOD_OPERATION_DOUBLE,

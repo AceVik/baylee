@@ -12,10 +12,7 @@ static COND1: Filter = Filter::And(&[
     Filter::Not(&Filter::HasSubtype(subtypes::creature::WIZARD)),
 ]);
 
-static COND2: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::HasSubtype(subtypes::creature::WIZARD),
-]);
+static COND2: Filter = Filter::HasSubtype(subtypes::creature::WIZARD);
 
 static GRANTED_ACTIVATED_3: AbilityDef = activated!(
     Cost::TAP,

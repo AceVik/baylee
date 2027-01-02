@@ -1423,7 +1423,7 @@ impl Tx<'_> {
 
     /// Extends `PutCounterAll` with `ValidCardsDesc$`, secondary `ValidCards2$`
     /// / `CounterType2$` / `CounterNum2$` pairs (*Ajani Steadfast*, *Brokers
-    /// Ascendancy*, *Dueling Coach*, â¦), and Renew's `ValidCards$ *.targetedBy`
+    /// Ascendancy*, *Dueling Coach*, …), and Renew's `ValidCards$ *.targetedBy`
     /// targeting pattern (*Kheru Goldkeeper*, *Sagu Pummeler*).
     #[allow(clippy::too_many_lines)]
     fn wave28b_put_counter_all(

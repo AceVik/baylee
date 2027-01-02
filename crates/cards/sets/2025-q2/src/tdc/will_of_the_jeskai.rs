@@ -38,7 +38,7 @@ card!(
             mode!(&[Effect::CaptureAffected {
                 first: &[Effect::AskPlayers {
                     players: PlayerRel::EachPlayer,
-                    needs: AskNeeds::Nothing
+                    needs: AskNeeds::Draw(5)
                 }],
                 then: &[
                     Effect::DiscardHand {

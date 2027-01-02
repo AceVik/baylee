@@ -130,6 +130,7 @@ mod mass_hysteria;
 mod mirri_s_guile;
 mod molten_vortex;
 mod mystic_remora;
+mod myth_realized;
 mod need_for_speed;
 mod omen_of_the_dead;
 mod onslaught;

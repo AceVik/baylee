@@ -668,6 +668,7 @@ mod uthden_troll;
 mod vaan_street_thief;
 mod varchild_betrayer_of_kjeldor;
 mod varis_silverymoon_ranger;
+mod vega_the_watcher;
 mod vendilion_clique;
 mod venerable_monk;
 mod venerable_warsinger;

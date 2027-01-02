@@ -16,12 +16,12 @@ static SPELL1: Filter = Filter::Or(&[
 static TRIGGER2: Filter = Filter::Or(&[
     Filter::And(&[
         Filter::HasType(TypeSet::INSTANT),
-        Filter::CastFromHand,
+        Filter::And(&[Filter::CastFromHand, Filter::OwnedByYou]),
         Filter::ControlledByYou,
     ]),
     Filter::And(&[
         Filter::HasType(TypeSet::SORCERY),
-        Filter::CastFromHand,
+        Filter::And(&[Filter::CastFromHand, Filter::OwnedByYou]),
         Filter::ControlledByYou,
     ]),
 ]);

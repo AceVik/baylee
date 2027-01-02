@@ -55,7 +55,7 @@ card!(
                 target: TargetSpec::Object(&Filter::ANOTHER_CREATURE)
             }],
             target = Some(TargetSpec::Object(&Filter::ANOTHER_CREATURE)),
-            limit = ActivationLimit::Exhaust
+            limit = ActivationLimit::OncePerPermanent
         ),
     ],
 );

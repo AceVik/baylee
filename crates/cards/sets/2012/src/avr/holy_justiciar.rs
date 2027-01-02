@@ -6,10 +6,7 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static COND1: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::HasSubtype(subtypes::creature::ZOMBIE),
-]);
+static COND1: Filter = Filter::HasSubtype(subtypes::creature::ZOMBIE);
 
 card!(
     index = index::HOLY_JUSTICIAR,

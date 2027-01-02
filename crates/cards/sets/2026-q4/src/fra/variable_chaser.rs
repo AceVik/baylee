@@ -34,7 +34,7 @@ card!(
             abilities = &[spell!(&[Effect::CaptureAffected {
                 first: &[Effect::AskPlayers {
                     players: PlayerRel::EachPlayer,
-                    needs: AskNeeds::Nothing
+                    needs: AskNeeds::Draw(7)
                 }],
                 then: &[
                     Effect::DiscardHand {

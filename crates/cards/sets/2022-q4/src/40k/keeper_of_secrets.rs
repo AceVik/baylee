@@ -7,8 +7,10 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static TRIGGER1: Filter =
-    Filter::And(&[Filter::Not(&Filter::CastFromHand), Filter::ControlledByYou]);
+static TRIGGER1: Filter = Filter::And(&[
+    Filter::Not(&Filter::And(&[Filter::CastFromHand, Filter::OwnedByYou])),
+    Filter::ControlledByYou,
+]);
 
 card!(
     index = index::KEEPER_OF_SECRETS,

@@ -9,10 +9,7 @@ use baylee_core::generated::subtypes;
 
 static REVEAL_UNTIL1: Filter = Filter::And(&[Filter::CREATURE, Filter::OwnedByYou]);
 
-static COND2: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::HasSubtype(subtypes::creature::DEMON),
-]);
+static COND2: Filter = Filter::HasSubtype(subtypes::creature::DEMON);
 
 card!(
     index = index::ASPIRING_CHAMPION,
