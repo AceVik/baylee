@@ -50437,7 +50437,8 @@ pub static ORACLE: &[&[&str]] = &[
     &["Flying\nWhen this creature enters, tap all creatures your opponents control."],
     // Succumb to Temptation
     &["You draw two cards and you lose 2 life."],
-    &[],
+    // Summary Dismissal
+    &["Exile all other spells and counter all abilities."],
     // Swift Spinner
     &[
         "Flash (You may cast this spell any time you could cast an instant.)\nReach (This creature can block creatures with flying.)",
@@ -103421,7 +103422,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "First strike\nWhen this creature enters, if an opponent controls more lands than you, create a tapped Vibranium token. (It's an artifact with indestructible and \"{T}: Add {C}. This mana can't be spent to cast a nonartifact spell.\")\nSacrifice this creature: Legendary permanents you control gain indestructible until end of turn.",
     ],
-    &[],
+    // Dragon Man, Reformed Robot
+    &[
+        "Flying\nDragon Man's power is equal to the greatest mana value among noncreature permanents you control and noncreature cards in your graveyard.\nYou may cast this card from your graveyard by discarding a card in addition to paying its other costs.",
+    ],
     // Earth's Mightiest Heroes
     &[
         "Teamwork 5 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 5 or more.)\nReveal the top eight cards of your library. You may put a creature card from among them onto the battlefield. If this spell was cast using teamwork, put any number of creature cards from among them onto the battlefield instead. Put the rest into your graveyard.",
@@ -103588,7 +103592,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "{T}: Add {C}.\n{T}: Add {W} or {U}. Activate only if this land entered this turn or if you control a basic land.",
     ],
-    &[],
+    // Glorious Purpose
+    &[
+        "Whenever a creature you control connives, put a +1/+1 counter on that creature and a plan counter on this enchantment.\nWhen the sixth plan counter is put on this enchantment, sacrifice it. If you do, exile the top four cards of your library. You may cast any number of spells from among them without paying their mana costs. Put the rest into your hand.",
+    ],
     // Go Nuts!
     &[
         "Teamwork 3 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 3 or more.)\nChoose one. If this spell was cast using teamwork, choose both instead.\n• Put a +1/+1 counter on target creature.\n• Target creature you control fights target creature an opponent controls.",
@@ -106758,7 +106765,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "When Chief Magistrate of Mercadia enters, you become the monarch.\nAt the beginning of your upkeep, create a 2/1 red Goblin creature token with haste. Then if you're the monarch, for each creature token you control, create a token that's a copy of it.",
     ],
-    &[],
+    // Chira, All In
+    &[
+        "Whenever you discard one or more cards at random, select one or more targets at random, choose one or more modes at random, flip one or more coins, or roll one or more dice, put a +1/+1 counter on Chira and create a tapped Treasure token.",
+    ],
     // Davvol, Evincar of Rath
     &["Whenever another creature you control enters, you lose 1 life and add {B}."],
     // Dragon's Smile
@@ -107703,7 +107713,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Flash\nWhen Teyo enters, target permanent you control gains hexproof until end of turn. Put a +1/+1 counter on it if it's a creature. Put a loyalty counter on it if it's a planeswalker. (It can't be the target of spells or abilities your opponents control.)",
     ],
-    &[],
+    // The Ur-Sphinx
+    &[
+        "Eminence — As long as The Ur-Sphinx is in the command zone or on the battlefield, other Sphinx spells you cast cost {1} less to cast.\nFlying\nWhenever one or more Sphinxes you control attack, each player mills that many cards. For each player, you may cast a card that player milled this way without paying its mana cost.",
+    ],
     // Theoretical Necromancer
     &[
         "{3}{B}, Exile this card from your graveyard: Return another target creature card from your graveyard to your hand.",
@@ -108395,7 +108408,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Whenever another historic permanent you control with mana value 3 or greater enters, draw a card. (Artifacts, legendaries, and Sagas are historic.)\nSeek out — Whenever you draw your second card each turn, put a +1/+1 counter on up to one other target creature and two charge counters on up to one target Spacecraft.",
     ],
-    &[],
+    // Jean-Luc, Mon Capitaine
+    &[
+        "Flying\nFederation — Faeries you control enter with an additional +1/+1 counter on them for each creature type among non-Borg creatures you already control.",
+    ],
     // Jefferies Tube
     &[
         "{2}, {T}: Put two charge counters on target artifact.\n{3}, {T}: Target creature you control can't be blocked this turn.\n{4}, {T}: Draw a card. You may put a land card from your hand onto the battlefield tapped.",
@@ -108838,7 +108854,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Landfall — Whenever a land you control enters, put four charge counters on Starship Enterprise.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 16+.)\n16+ | Flying\nWhenever Starship Enterprise deals combat damage to a player, draw that many cards.",
     ],
-    &[],
+    // Storied Veteran
+    &[
+        "This creature can't block.\nYou may cast this card from your graveyard. If you do, it enters with a finality counter on it. (If a creature with a finality counter on it would die, exile it instead.)",
+    ],
     // Stratagem Emulator
     &[
         "When this creature dies, create X 1/1 colorless Borg artifact creature tokens, where X is its power.",

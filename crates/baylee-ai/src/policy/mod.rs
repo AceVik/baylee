@@ -2764,7 +2764,28 @@ impl HeuristicAgent {
         true
     }
 
+    /// Whether exiling every spell `filter` names is worth a card: one of an
+    /// opponent's goes, countered or not, and none of this side's with it.
+    fn exiles_their_spells(&self, view: &PlayerView, filter: &Filter) -> bool {
+        let (theirs, ours): (Vec<_>, Vec<_>) = view
+            .stack
+            .iter()
+            .filter(|o| !matches!(o.stack_item, Some(baylee_view::StackItem::Ability { .. })))
+            .filter(|o| {
+                self.filter_matches(filter, view, o, baylee_cards_dsl::ZoneRef::Stack, None)
+                    != Some(false)
+            })
+            .partition(|o| self.hostile(o.controller, view.seat));
+        ours.is_empty()
+            && theirs
+                .iter()
+                .any(|o| !crate::tactics::only_replaces_itself(o))
+    }
+
     fn has_counter_target(&self, view: &PlayerView, effect: &Effect) -> bool {
+        if let Effect::ExileAllSpells(filter) = effect {
+            return self.exiles_their_spells(view, filter);
+        }
         view.stack.iter().any(|o| {
             self.hostile(o.controller, view.seat)
                 && crate::tactics::counterable(o)
@@ -3110,6 +3131,7 @@ fn counter(effect: &Effect) -> bool {
             | Effect::CounterTargetSpellToExile
             | Effect::CounterTargetAbility
             | Effect::CounterTargetSpellOrAbility
+            | Effect::ExileAllSpells(_)
             | Effect::GainControlOfSpell { .. }
     )
 }

@@ -810,7 +810,7 @@ pub static DOUBLE_FACED: [CardIndex; 395] = [
 ];
 
 /// Cards whose reference printing is uncommon.
-pub static UNCOMMON: [CardIndex; 9261] = [
+pub static UNCOMMON: [CardIndex; 9263] = [
     CardIndex::new(0),
     CardIndex::new(2),
     CardIndex::new(3),
@@ -5580,6 +5580,7 @@ pub static UNCOMMON: [CardIndex; 9261] = [
     CardIndex::new(15992),
     CardIndex::new(16000),
     CardIndex::new(16001),
+    CardIndex::new(16003),
     CardIndex::new(16007),
     CardIndex::new(16011),
     CardIndex::new(16019),
@@ -10040,6 +10041,7 @@ pub static UNCOMMON: [CardIndex; 9261] = [
     CardIndex::new(34109),
     CardIndex::new(34110),
     CardIndex::new(34111),
+    CardIndex::new(34120),
     CardIndex::new(34124),
     CardIndex::new(34130),
     CardIndex::new(34134),
@@ -10075,7 +10077,7 @@ pub static UNCOMMON: [CardIndex; 9261] = [
 ];
 
 /// Cards whose reference printing is rare.
-pub static RARE: [CardIndex; 8434] = [
+pub static RARE: [CardIndex; 8439] = [
     CardIndex::new(5),
     CardIndex::new(7),
     CardIndex::new(8),
@@ -17921,6 +17923,7 @@ pub static RARE: [CardIndex; 8434] = [
     CardIndex::new(32656),
     CardIndex::new(32658),
     CardIndex::new(32661),
+    CardIndex::new(32662),
     CardIndex::new(32665),
     CardIndex::new(32667),
     CardIndex::new(32668),
@@ -17940,6 +17943,7 @@ pub static RARE: [CardIndex; 8434] = [
     CardIndex::new(32700),
     CardIndex::new(32704),
     CardIndex::new(32707),
+    CardIndex::new(32708),
     CardIndex::new(32712),
     CardIndex::new(32713),
     CardIndex::new(32717),
@@ -18208,6 +18212,7 @@ pub static RARE: [CardIndex; 8434] = [
     CardIndex::new(33531),
     CardIndex::new(33532),
     CardIndex::new(33533),
+    CardIndex::new(33534),
     CardIndex::new(33535),
     CardIndex::new(33536),
     CardIndex::new(33537),
@@ -18303,6 +18308,7 @@ pub static RARE: [CardIndex; 8434] = [
     CardIndex::new(33791),
     CardIndex::new(33792),
     CardIndex::new(33793),
+    CardIndex::new(33798),
     CardIndex::new(33807),
     CardIndex::new(33808),
     CardIndex::new(33809),
@@ -18389,6 +18395,7 @@ pub static RARE: [CardIndex; 8434] = [
     CardIndex::new(33993),
     CardIndex::new(33995),
     CardIndex::new(34001),
+    CardIndex::new(34003),
     CardIndex::new(34004),
     CardIndex::new(34006),
     CardIndex::new(34007),
@@ -125504,6 +125511,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
         },
     ),
     (
+        CardIndex::new(16003),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
         CardIndex::new(16004),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
@@ -218639,6 +218653,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
         },
     ),
     (
+        CardIndex::new(32662),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
         CardIndex::new(32663),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
@@ -218948,6 +218969,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
     ),
     (
         CardIndex::new(32707),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
+        CardIndex::new(32708),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
             is_un: false,
@@ -224722,6 +224750,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
         },
     ),
     (
+        CardIndex::new(33534),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
         CardIndex::new(33535),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
@@ -226556,6 +226591,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
         },
     ),
     (
+        CardIndex::new(33798),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[Some("echoverse")],
+            is_un: false,
+        },
+    ),
+    (
         CardIndex::new(33799),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
@@ -227774,6 +227816,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
         },
     ),
     (
+        CardIndex::new(34003),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
         CardIndex::new(34004),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
@@ -228580,6 +228629,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
     ),
     (
         CardIndex::new(34119),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
+        CardIndex::new(34120),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
             is_un: false,

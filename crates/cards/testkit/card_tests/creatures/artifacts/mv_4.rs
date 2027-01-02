@@ -120,6 +120,7 @@ mod crystal_golem;
 mod dancing_scimitar;
 mod dinotomaton;
 mod dovin_s_automaton;
+mod dragon_man_reformed_robot;
 mod dragonloft_idol;
 mod dross_ripper;
 mod dross_scorpion;

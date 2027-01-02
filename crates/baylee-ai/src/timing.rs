@@ -104,6 +104,7 @@ fn read(effects: &[Effect], x: u32, boon: &mut Boon, lasting: &mut bool, counter
             | Effect::CounterTargetSpellToExile
             | Effect::CounterTargetAbility
             | Effect::CounterTargetSpellOrAbility
+            | Effect::ExileAllSpells(_)
             | Effect::GainControlOfSpell { .. } => *counter = true,
             Effect::PumpTarget {
                 power,
