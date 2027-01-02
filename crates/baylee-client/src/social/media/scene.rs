@@ -218,16 +218,17 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
                 }
                 sheet = Some(Sheet::Media);
             }
-            "sheet" | "crop" | "sending" | "failed" => {
+            "sending" | "failed" => {
+                page.file = Some(file);
+                page.input = baylee_client_core::textbuf::TextBuffer::new(&scene.query);
+                files.stand(&conv, page, scene.chat_media == "failed");
+            }
+            "sheet" | "crop" => {
                 page.target = Some(conv.clone());
                 page.reel = moves.then(|| Reel::chosen(file.clone())).flatten();
                 page.file = Some(file);
                 page.input = baylee_client_core::textbuf::TextBuffer::new(&scene.query);
-                page.transfer = match scene.chat_media.as_str() {
-                    "sending" => Transfer::Sending(62, 100),
-                    "failed" => Transfer::Failed(Failure::Busy),
-                    _ => Transfer::Prepared,
-                };
+                page.transfer = Transfer::Prepared;
                 if scene.chat_media == "crop" {
                     page.crop = true;
                     page.edit.change(dims, Change::Ratio(Some((1, 1))));
@@ -282,6 +283,7 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
             ui.drawer = false;
             window::select(&mut host, &mut ui, ChatView::With(conv));
             ui.sheet = sheet;
+            host.files.tell(&mut ui);
             ui.typing = false;
             ui.follow = true;
         });

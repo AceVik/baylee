@@ -17,6 +17,8 @@ pub(super) enum Key {
     Unread,
     Hidden,
     Empty(String),
+    /// A file on its way out.
+    Away(u64),
 }
 
 pub(super) struct Painted {
@@ -232,6 +234,7 @@ pub(super) fn fill_list(
         lang as u8,
         (machine.table().map(|t| (&t.game, t.playing)), &older),
         marker,
+        &ui.away,
     ));
     // Revision also covers in-place changes such as pending -> accepted.
     // A socket read after this frame's arrival stamps needs a second scan
@@ -393,6 +396,19 @@ pub(super) fn fill_list(
         ));
         previous = Some(line);
     }
+    if older.is_none() && query.is_empty() {
+        let here = machine.target_conv(machine.composer().target());
+        let at = entries.len();
+        for (i, (id, conv)) in ui.away.iter().enumerate() {
+            if tab == ChatTab::All || here.as_ref() == Some(conv) {
+                entries.push(item(Key::Away(*id), 0, i, default()));
+            }
+        }
+        // It is the first thing that is said here.
+        if entries.len() > at {
+            entries.retain(|e| !matches!(e.key, Key::Empty(_)));
+        }
+    }
     drawn.dates = dates;
     let fresh = entries.iter().filter(|e| e.stamp > newest).count();
     if !same_list {
@@ -488,8 +504,17 @@ pub(super) fn fill_list(
             }
             Key::Hidden => filter::hidden_notice(c, fonts, lang, tab, inks),
             Key::Empty(sentence) => empty_line(c, fonts, sentence, &inks),
+            Key::Away(id) => {
+                let (row, ground) = rows::own_ground(c, &inks, style.room);
+                super::super::media::place_away(c, ground, *id);
+                row
+            }
         };
-        if arrive && e.stamp > newest {
+        // An own file stood here before it was a line.
+        let stood = matches!(e.key, Key::Line(_))
+            && chat[e.index].1.body().and_then(|b| b.media()).is_some()
+            && matches!(chat[e.index].1.kind, LineKind::Message { mine: true, .. });
+        if arrive && !stood && e.stamp > newest {
             let mine = matches!(e.key, Key::Line(_))
                 && matches!(chat[e.index].1.kind, LineKind::Message { mine: true, .. });
             let effect = Arrive::new(mine);

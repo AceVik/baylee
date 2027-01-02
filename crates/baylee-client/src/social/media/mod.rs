@@ -2,6 +2,7 @@
 // PLATFORM(browser): the native file worker is absent on a page.
 #![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 mod ahead;
+mod away;
 mod draw;
 mod edit;
 mod film;
@@ -23,7 +24,7 @@ use baylee_client_core::halves::Halves;
 use baylee_client_core::{
     Lang,
     social::{
-        ChatPhrase as P, ConvId, Intent, LineKey, Social,
+        ChatPhrase as P, ConvId, LineKey, Social,
         media::{Failure, Media, Policy, Sealed, Transfer, api},
     },
     textbuf::TextBuffer,
@@ -37,6 +38,7 @@ use std::{
 };
 use worker::{Done, Flight, Reel, Work};
 
+pub(super) use away::place as place_away;
 pub(super) use draw::{caption, place};
 pub(super) use input::{Press, paste, question};
 pub(super) use viewer::build as view;
@@ -73,6 +75,7 @@ pub(super) struct Files {
     history_revision: Option<u64>,
     voice: voice::Player,
     page: Page,
+    away: away::Away,
     /// Keys that do what a button does, for the next pass over the presses.
     keyed: Vec<Press>,
     /// What the sheet shows.
@@ -118,7 +121,6 @@ struct Page {
     look: viewer::Look,
     /// The whole picture on its way, while the small one stands in for it.
     sharp: Option<Beside<Option<(RgbaImage, Image)>>>,
-    sealed: Option<Arc<Sealed>>,
     transfer: Transfer,
     report: bool,
     share: bool,
@@ -197,7 +199,7 @@ impl Files {
 
     fn busy(&self) -> usize {
         let ahead = self.page.ahead.as_ref().is_some_and(ahead::Ahead::works);
-        self.reads.len() + usize::from(self.task.is_some()) + usize::from(ahead)
+        self.reads.len() + self.carried() + usize::from(self.task.is_some()) + usize::from(ahead)
     }
 
     fn start(&mut self, account: &Account, work: Work) -> bool {
@@ -317,18 +319,16 @@ impl Files {
     fn finish(
         &mut self,
         result: Result<Done, Failure>,
-        account: &Account,
         m: &Social,
         ui: &mut ChatUi,
         images: &mut Assets<Image>,
-        lang: Lang,
-    ) -> Option<Intent> {
+    ) {
         self.touch();
         if !self.asked {
             self.ready = matches!(result, Ok(Done::Offered));
             self.asked = !matches!(result, Err(Failure::Busy));
             self.retry_at = super::now_ms() + 60_000;
-            return None;
+            return;
         }
         match result {
             Ok(Done::Nothing) => self.close(ui),
@@ -344,37 +344,14 @@ impl Files {
                 page.transfer = Transfer::Prepared;
                 ui.sheet = Some(Sheet::Media);
             }
-            Ok(Done::Sealed(file)) => {
-                self.page.sealed = Some(file.clone());
-                self.upload(account, file, false);
-            }
-            Ok(Done::Stored(receipt)) => {
-                let page = &mut self.page;
-                let file = page.sealed.as_ref()?;
-                let conv = page.target.clone()?;
-                if !m.media_allowed(&conv) {
-                    self.refuse(Failure::Refused);
-                    return None;
-                }
-                let media = page.transfer.publish(file, receipt)?;
-                let word = if page.samples.is_some() {
-                    P::VoiceMessage
-                } else {
-                    P::MediaPicture
-                };
-                let Some(body) = media.body(word.text(lang), page.input.text()) else {
-                    page.notice = Some(P::LinkTooBig);
-                    return None;
-                };
-                self.close(ui);
-                ui.follow = true;
-                return Some(Intent::Share(conv, body));
-            }
             Ok(Done::Deleted) => {
-                let key = self.page.line.as_ref()?;
-                let (file, _) = line(m, key)?;
-                self.gone.insert(file.id);
-                self.history.remove(key);
+                let Some(key) = self.page.line.clone() else {
+                    return;
+                };
+                if let Some((file, _)) = line(m, &key) {
+                    self.gone.insert(file.id);
+                }
+                self.history.remove(&key);
                 self.close(ui);
             }
             Ok(Done::Reported) => {
@@ -387,18 +364,6 @@ impl Files {
                 ui.sheet = Some(Sheet::Media);
             }
             _ => (),
-        }
-        None
-    }
-
-    fn upload(&mut self, account: &Account, file: Arc<Sealed>, reconcile: bool) {
-        self.page.transfer = Transfer::Sending(0, file.upload.bytes);
-        if !self.start(account, Work::Upload(file, reconcile)) {
-            self.refuse(if reconcile {
-                Failure::Uncertain
-            } else {
-                Failure::Busy
-            });
         }
     }
 
@@ -536,12 +501,13 @@ fn tick(
         files.page.transfer = files.page.transfer.at(task.progress());
         if let Some(result) = task.poll() {
             files.task = None;
-            if let Some(intent) =
-                files.finish(result, account, m, &mut ui, &mut images, lobby.lobby.lang())
-            {
-                host.act(intent);
-            }
+            files.finish(result, m, &mut ui, &mut images);
         }
+    }
+    let intent = files.carry(account, m, &mut images, lobby.lobby.lang());
+    files.tell(&mut ui);
+    if let Some(intent) = intent {
+        host.act(intent);
     }
 }
 
@@ -582,6 +548,7 @@ pub(super) fn install(app: &mut App) {
                 draw::refresh,
                 film::play,
                 draw::progress,
+                away::lay,
             )
                 .chain()
                 .run_if(resource_exists::<crate::hud::UiFonts>),

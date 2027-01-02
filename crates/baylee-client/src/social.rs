@@ -394,6 +394,8 @@ pub struct ChatUi {
     /// Native password-vault sheet holds input independently of chat.
     pub(crate) vault_open: bool,
     media_ready: bool,
+    /// Files on their way out, and where they stand until their line does.
+    away: Vec<(u64, ConvId)>,
     /// The tab shown.
     pub view: ChatView,
     /// The last tab read, but the log (where the chat door lands).
@@ -481,6 +483,7 @@ impl Default for ChatUi {
             open: false,
             vault_open: false,
             media_ready: false,
+            away: Vec::new(),
             view: ChatView::Fixed(ChatTab::Global),
             last_view: None,
             typing: false,

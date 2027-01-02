@@ -1,7 +1,7 @@
 //! Chat content, links and delivery questions. The retained layout lives in bubble.
 
 mod bubble;
-pub(super) use bubble::{Bubble, Grouping, hover, spawn_row};
+pub(super) use bubble::{Bubble, Grouping, hover, own_ground, spawn_row};
 
 use super::zoom::{z, zpx};
 use baylee_client_core::i18n::Lang;

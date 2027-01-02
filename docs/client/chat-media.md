@@ -43,6 +43,13 @@ for 0.4 seconds, or a recording has ended, a worker codes and seals it, and
 helper that codes runs below the game's own priority, so no frame waits for
 it. Nothing leaves the device before **Send**.
 
+**Send** closes the sheet at once (`social/media/away.rs`). The file stands
+at the foot of its conversation with a bar and a cross, and the player writes
+on, looks at other conversations or sends the next one. Up to 12 wait and go
+out in the order they were sent. Its own line takes the same place without a
+download. What a moment may mend is tried again after 4 and 20 seconds, and
+then the reason stands under the file with **Send again**.
+
 **Chat & privacy** defaults to **Ask**. The first impression is a blurred
 grid of twelve colours. **Show** fetches this picture. The line under the
 last picture that waits allows future pictures from this contact; that
@@ -181,8 +188,8 @@ checks the list again. It never issues another PUT on that evidence.
 
 A 429 or 503 waits 250, 750 and 2,000 ms before up to three further
 attempts. A 403 prompts one session check. A 404 ends lookups for the
-file in this session. Closing the sheet cancels outstanding preparation
-or sending. Sign-out and shutdown cancel the file work and discard its
+file in this session. Closing the sheet before **Send** cancels the
+preparation, and the cross on a file on its way cancels that one. Sign-out and shutdown cancel the file work and discard its
 results.
 
 The account history keeps the encrypted message. A session keeps sealed

@@ -253,19 +253,14 @@ mod panels {
             world.flush();
             let ui = world.resource::<ChatUi>();
             assert!(ui.shown(), "{kind}");
+            // What is on its way, or did not get there, stands in the lines.
             assert_eq!(
                 ui.sheet.is_some(),
                 matches!(
                     kind,
-                    "sheet"
-                        | "crop"
-                        | "full"
-                        | "sending"
-                        | "failed"
-                        | "listen"
-                        | "recording"
-                        | "refused"
-                )
+                    "sheet" | "crop" | "full" | "listen" | "recording" | "refused"
+                ),
+                "{kind}"
             );
             let m = world.resource::<SocialHost>().machine().unwrap();
             assert!(m.conversations().iter().any(|conv| {
