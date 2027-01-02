@@ -29,6 +29,7 @@
 //! | --- | --- | --- |
 //! | Linux | V4L2 | NV12, YU12, YUYV, UYVY, MJPEG |
 //! | macOS | `AVFoundation` | NV12, which it makes of everything itself |
+//! | Windows | Media Foundation | NV12, I420, YUY2, UYVY, MJPG |
 //!
 //! [`list`] and [`open`] ask the system and may take a while, [`open`] as
 //! long as somebody thinks about the system's question. Neither belongs on
@@ -50,17 +51,20 @@ mod desk;
 mod jpeg;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "windows")]
+mod microsoft;
 mod modes;
-// PLATFORM-TODO(android): Camera2, by the NDK or by the activity, which also
-// has to ask for the permission.
-// PLATFORM-TODO(ios): AVFoundation as on macOS, and which way the phone is held.
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-mod none;
 mod picture;
 mod pixels;
 mod shelf;
 #[cfg(test)]
 mod speed;
+// PLATFORM-TODO(android): Camera2, by the NDK or by the activity, which also
+// has to ask for the permission.
+// PLATFORM-TODO(ios): AVFoundation as on macOS, and which way the phone is held.
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+#[path = "none.rs"]
+mod system;
 mod worker;
 
 use std::{sync::Arc, time::Duration};
@@ -71,9 +75,8 @@ pub use picture::{Colours, Matrix, Picture, Plane, Turned};
 use apple as system;
 #[cfg(target_os = "linux")]
 use linux as system;
-// PLATFORM-TODO(mobile): as above.
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-use none as system;
+#[cfg(target_os = "windows")]
+use microsoft as system;
 use shelf::Shelf;
 
 /// A camera of this machine.
@@ -189,7 +192,7 @@ pub struct Count {
     pub spoilt: u64,
 }
 
-/// The cameras there are now. Opens none of them.
+/// The cameras there are now. Switches none of them on.
 pub fn list() -> Vec<Camera> {
     system::list()
 }
@@ -204,7 +207,8 @@ pub fn permission() -> Permission {
 ///
 /// # Errors
 ///
-/// Why there will be no pictures.
+/// Why there will be no pictures. Windows may say so only when the first one
+/// should have come: [`Stream::ended`] has it then.
 pub fn open(id: &str, wish: Wish) -> Result<Stream, Refused> {
     Stream::start::<system::Source>(id, wish)
 }

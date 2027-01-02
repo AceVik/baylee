@@ -334,6 +334,8 @@ mod tests {
         assert_eq!((picture.wide, picture.high), (32, 16));
         assert_eq!(stream.mode().high, 16);
         assert_eq!(stream.ended(), None);
+        drop(stream);
+        assert!(closed(LONG));
     }
 
     #[test]
@@ -345,8 +347,9 @@ mod tests {
         tick();
         assert!(stream.next(LONG).is_none());
         assert_eq!(stream.ended(), Some(Refused::Lost));
+        // Its thread may be just about to end, and is counted once or not.
         drop(stream);
-        assert!(closed(Duration::ZERO));
+        assert!(closed(LONG));
         assert_eq!(ON.load(SeqCst), 0);
     }
 }
