@@ -314,6 +314,7 @@ impl Exchange {
                 Ok(Some(news)) => self.arrived(host, calls, wants, news),
                 Ok(None) => return,
                 Err(()) => {
+                    info!("call: the letters stopped");
                     self.post = None;
                     self.again = Some(now + AGAIN[self.lost.min(AGAIN.len() - 1)]);
                     self.lost += 1;
@@ -495,12 +496,14 @@ impl Exchange {
                     }
                 }
                 News::Ringing { tag, film } => {
+                    info!("call: it rings here");
                     let tag = name(tag);
                     calls.call = Some(begun(machine, &tag, film, Shown::Incoming));
                     self.with = Some(tag);
                     self.rang = true;
                 }
                 News::Reached => {
+                    info!("call: it rings there");
                     if let Some(call) = &mut calls.call
                         && matches!(call.stage, Shown::Outgoing { .. })
                     {
@@ -517,11 +520,15 @@ impl Exchange {
                     }
                 }
                 News::Over(end) => {
+                    info!("call: over, {end:?}");
                     if let Some(call) = calls.call.as_mut().filter(|_| !self.anew) {
                         call.stage = Shown::Over(told(end, self.rang));
                     }
                 }
-                News::Stage(Some(stage)) => stands(calls, stage),
+                News::Stage(Some(stage)) => {
+                    info!("call: {stage:?}");
+                    stands(calls, stage);
+                }
                 News::Stage(None) => self.closed(host, calls),
             }
         }
@@ -729,6 +736,17 @@ fn connect(
     host.calls = exchange;
 }
 
+/// Whether calls are real here, and no picture of one was asked for.
+#[cfg(feature = "dev-control")]
+fn real(staged: Option<Res<super::call::scene::Staged>>) -> bool {
+    staged.is_none()
+}
+
+#[cfg(not(feature = "dev-control"))]
+const fn real() -> bool {
+    true
+}
+
 pub(super) fn install(app: &mut App) {
     app.init_resource::<Calls>()
         .init_resource::<Devices>()
@@ -737,6 +755,6 @@ pub(super) fn install(app: &mut App) {
             Update,
             connect
                 .after(driver::drive)
-                .run_if(resource_exists::<crate::lobby::LobbyState>),
+                .run_if(resource_exists::<crate::lobby::LobbyState>.and_then(real)),
         );
 }
