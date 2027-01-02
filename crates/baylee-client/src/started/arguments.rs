@@ -94,6 +94,7 @@ fn is_a_helper(args: &[OsString]) -> bool {
             portraits::helper::FLAG,
             cosmetic_frames::FLAG,
             social::PICTURE_FLAG,
+            social::VIDEO_FLAG,
         ]
         .contains(&first),
         None => false,
@@ -289,6 +290,7 @@ mod tests {
             &["--resume", "--picture-frames"],
             &["--resume", "--cosmetic-frames"],
             &["--resume", "--chat-picture"],
+            &["--resume", "--chat-video"],
             &["--baylee-relaunch"],
             &["--baylee-relaunch", "not json"],
         ] {

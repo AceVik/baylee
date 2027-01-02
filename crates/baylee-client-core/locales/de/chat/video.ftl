@@ -1,0 +1,11 @@
+MediaPick = Bild oder Video
+VideoMessage = Video
+VideoPause = Pause
+VideoMute = Ton aus
+VideoUnmute = Ton an
+VideoSeek = Im Video springen
+VideoPart = Wähle den Ausschnitt zum Senden, bis zu einer Minute.
+VideoUnplayable = Dieses Video lässt sich auf diesem Gerät nicht abspielen. Du kannst es trotzdem speichern.
+VideoWithout = Bilder aus dem entschlüsselten Video mitschicken? Nein
+VideoWith = Bilder aus dem entschlüsselten Video mitschicken? Ja
+VideoEvidenceFailed = Meldung gesendet. Die Bilder konnten nicht mitgeschickt werden.

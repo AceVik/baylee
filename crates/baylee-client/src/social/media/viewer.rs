@@ -3,6 +3,7 @@
 //! of the conversation that was opened.
 use super::{
     ChatUi, Files, Lang, LineKey, P, Press, Sheet, Social, SocialHost, draw, line, stage::stand,
+    video,
 };
 use crate::{
     hud::{UiFonts, glyph, tf, tf_bold},
@@ -85,9 +86,14 @@ impl Look {
     }
 }
 
-/// The room the picture fits into: under the bar, over the caption.
-fn room(window: Vec2, bar: f32, foot: f32) -> Rect {
-    let side = if window.x > 700. { 20. } else { 8. };
+/// The room the picture fits into: under the bar, over the caption. A video
+/// has all of the window, and what lies over it goes while it plays.
+fn room(window: Vec2, (bar, foot): (f32, f32)) -> Rect {
+    let side = match window.x {
+        _ if bar <= 0. => 0.,
+        wide if wide > 700. => 20.,
+        _ => 8.,
+    };
     Rect::new(side, bar, window.x - side, (window.y - foot).max(bar + 1.))
 }
 
@@ -122,11 +128,22 @@ impl Files {
     }
 }
 
-/// The bar's height and the foot's, in the layout's pixels.
-fn margins(caption: bool) -> (f32, f32) {
-    let of = |v: Val| if let Val::Px(n) = v { n } else { 0. };
-    let bar = of(fpx(if zoom::a_sheet() { 40. } else { 52. }));
-    (bar, if caption { bar } else { of(zpx(14.)) })
+fn pixels(v: Val) -> f32 {
+    if let Val::Px(n) = v { n } else { 0. }
+}
+
+/// How high the bar over the picture is, in the layout's pixels.
+fn bar() -> f32 {
+    pixels(fpx(if zoom::a_sheet() { 40. } else { 52. }))
+}
+
+/// What the bar and the foot take from the picture's room.
+fn margins(caption: bool, film: bool) -> (f32, f32) {
+    match (film, caption) {
+        (true, _) => (0., 0.),
+        (_, true) => (bar(), bar()),
+        _ => (bar(), pixels(zpx(14.))),
+    }
 }
 
 fn caption<'a>(m: &'a Social, key: &LineKey) -> Option<&'a str> {
@@ -149,7 +166,7 @@ pub(in crate::social) fn build(
     };
     let word = |p: P| p.text(lang);
     let words = caption(m, key);
-    let (bar, _) = margins(words.is_some());
+    let around = margins(words.is_some(), page.film);
     let canvas = c
         .spawn((
             Canvas,
@@ -170,17 +187,22 @@ pub(in crate::social) fn build(
     };
     if page.room != Vec2::ZERO {
         let size = source_size(page.size());
-        let r = drawn(page.room, size, page.look.drawn, margins(words.is_some()));
+        let r = drawn(page.room, size, page.look.drawn, around);
         [node.left, node.top] = [Val::Px(r.min.x), Val::Px(r.min.y)];
         [node.width, node.height] = [Val::Px(r.width()), Val::Px(r.height())];
     }
     let picture = c
         .spawn((Shown, ImageNode::new(image.clone()), node, Pickable::IGNORE))
         .id();
+    if page.film {
+        let surface = video::surface(c, page.video.as_ref());
+        c.entity(picture).add_child(surface);
+    }
     c.entity(canvas).add_child(picture);
     c.entity(root).add_child(canvas);
 
-    let head = head(c, fonts, lang, files, m, key, bar);
+    let head = head(c, fonts, lang, files, m, key);
+    aside(c, page, head);
     c.entity(root).add_child(head);
     for (on, mark, tip) in [
         (false, glyph::CHEVRON_LEFT, P::MediaBefore),
@@ -202,11 +224,24 @@ pub(in crate::social) fn build(
             n.top = percent(50);
             *(if on { &mut n.right } else { &mut n.left }) = px(14);
         });
+        aside(c, page, id);
         c.entity(root).add_child(id);
     }
     if let Some(words) = page.notice.map(word).or(words) {
-        let foot = foot(c, fonts, words);
+        let up = if page.film { bar() } else { 0. };
+        let foot = foot(c, fonts, words, up);
+        aside(c, page, foot);
         c.entity(root).add_child(foot);
+    }
+    if let Some(controls) = video::bar::build(c, fonts, lang, files, bar()) {
+        c.entity(root).add_child(controls);
+    }
+}
+
+/// What lies over a video goes while it plays and nobody moves.
+fn aside(c: &mut Commands, page: &super::Page, id: Entity) {
+    if page.film {
+        c.entity(id).insert(video::bar::Aside::default());
     }
 }
 
@@ -218,7 +253,6 @@ fn head(
     files: &Files,
     m: &Social,
     key: &LineKey,
-    bar: f32,
 ) -> Entity {
     let entry = m.conversation(&key.conv).and_then(|v| v.line(&key.id));
     let mine = entry.is_some_and(|l| l.from_tag() == Some(m.me().tag.as_str()));
@@ -228,13 +262,18 @@ fn head(
                 position_type: PositionType::Absolute,
                 top: px(0),
                 width: percent(100),
-                height: Val::Px(bar),
+                height: Val::Px(bar()),
                 align_items: AlignItems::Center,
                 column_gap: zpx(6.),
                 padding: UiRect::horizontal(zpx(14.)),
                 ..default()
             },
-            BackgroundColor(Color::srgb(0.03, 0.03, 0.04)),
+            BackgroundColor(Color::srgba(
+                0.03,
+                0.03,
+                0.04,
+                if files.page.film { 0.78 } else { 1. },
+            )),
             Pickable::default(),
         ))
         .id();
@@ -279,7 +318,7 @@ fn head(
     ];
     if crate::filepick::takes_drops() && files.task.is_none() {
         // All of it has to be there first.
-        if files.page.source.is_some() || files.page.moves {
+        if files.page.source.is_some() || files.page.moves || files.page.film {
             tools.push((glyph::DOWNLOAD, P::MediaSave, Press::Save));
         }
         if files.page.source.is_some() {
@@ -301,12 +340,12 @@ fn head(
     head
 }
 
-/// Words under the picture.
-fn foot(c: &mut Commands, fonts: &UiFonts, words: &str) -> Entity {
+/// Words under the picture, `up` over the window's foot.
+fn foot(c: &mut Commands, fonts: &UiFonts, words: &str, up: f32) -> Entity {
     c.spawn((
         Node {
             position_type: PositionType::Absolute,
-            bottom: zpx(10.),
+            bottom: Val::Px(up + pixels(zpx(10.))),
             width: percent(100),
             justify_content: JustifyContent::Center,
             padding: UiRect::horizontal(zpx(20.)),
@@ -338,8 +377,8 @@ fn source_size((w, h): (u32, u32)) -> Vec2 {
 }
 
 /// Where a picture of `size` stands on a window while `look` is on the glass.
-fn drawn(window: Vec2, size: Vec2, (zoom, at): (f32, Vec2), (bar, foot): (f32, f32)) -> Rect {
-    let room = room(window, bar, foot);
+fn drawn(window: Vec2, size: Vec2, (zoom, at): (f32, Vec2), around: (f32, f32)) -> Rect {
+    let room = room(window, around);
     Rect::from_center_size(room.center() + at, fits(size, room.size()) * zoom)
 }
 
@@ -382,8 +421,7 @@ pub(super) fn look(
         return;
     };
     let window = node.size() * node.inverse_scale_factor();
-    let (bar, foot) = margins(words);
-    let space = room(window, bar, foot);
+    let space = room(window, margins(words, page.film));
     let fit = fits(source_size(page.size()), space.size());
     let scale = hand.scale.as_deref().map_or(1., |s| s.0);
     let from_middle = |p: Vec2| p / scale - space.center();
@@ -437,13 +475,18 @@ pub(super) fn look(
             look.drawn = (look.zoom, look.at);
         }
     }
-    let mut close = false;
+    let (mut close, mut toggled) = (false, false);
     for click in hand.clicks.iter_mut().flat_map(MessageReader::read) {
         if click.entity != canvas || click.button != PointerButton::Primary || *hand.carried {
             continue;
         }
         let at = from_middle(click.pointer.position);
         let over = Rect::from_center_size(look.at, fit * look.zoom).contains(at);
+        // Two clicks leave it as it was.
+        if let Some(video) = page.video.as_mut().filter(|_| over) {
+            video.toggle();
+            toggled = true;
+        }
         if !over {
             close = true;
         } else if click.count == 2 {
@@ -459,6 +502,8 @@ pub(super) fn look(
     }
     if close {
         host.files.close(&mut ui);
+    } else if toggled {
+        host.files.touch();
     }
 }
 
@@ -499,7 +544,10 @@ pub(super) fn lay(
         (zoom, at) = (look.zoom, look.at);
     }
     look.drawn = (zoom, at);
-    let rect = drawn(window, size, look.drawn, margins(words));
+    let rect = drawn(window, size, look.drawn, margins(words, page.film));
+    if let Some(video) = &mut page.video {
+        video.fit(rect.size() / node.inverse_scale_factor());
+    }
     for kid in kids {
         if let Ok(mut node) = shown.get_mut(*kid) {
             stand(&mut node, rect);
@@ -512,8 +560,7 @@ pub(super) fn step(page: &mut super::Page, near: Option<bool>, by: Vec2) {
     if page.room == Vec2::ZERO || page.image.is_none() {
         return;
     }
-    let (bar, foot) = margins(false);
-    let size = room(page.room, bar, foot).size();
+    let size = room(page.room, margins(false, page.film)).size();
     let fit = fits(source_size(page.size()), size);
     match near {
         Some(near) => {

@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use baylee_video::apart::{Place::Process, Show, helper_if_asked, look, made, poster};
+use baylee_video::apart::{Place::Process, Show, helper_if_asked, look, made, stills};
 
 /// The first is as large as a graphics card asks for.
 const FILES: [(&str, &[u8]); 4] = [
@@ -78,8 +78,9 @@ fn makes(file: &[u8]) -> Option<(u32, usize)> {
 
 /// How many pictures of it come, and how much sound.
 fn plays(file: &'static [u8]) -> Option<(u32, usize)> {
-    let tile = poster(move || Some(file), 64, || false, Process)?;
-    assert!(tile.rgba.iter().any(|value| *value > 100));
+    let found = stills(move || Some(file), (3, 64), || false, Process);
+    let tile = found.first()?;
+    assert!(found.len() == 3 && tile.rgba.iter().any(|value| *value > 100));
     Show::received(move || Some(file), (1280, 720), Process).and_then(all)
 }
 

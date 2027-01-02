@@ -185,7 +185,7 @@ impl Locator<'_, '_> {
     }
 }
 
-fn duration(ms: u32) -> String {
+pub(in crate::social::media) fn duration(ms: u32) -> String {
     format!("{}:{:02}", ms / 60_000, (ms / 1000) % 60)
 }
 

@@ -379,7 +379,7 @@ impl Paint<'_> {
             && self.s.reacting.is_none()
             && !matches!(self.s.kind, Kind::Face | Kind::Sticker)
         {
-            let label = P::MediaPicture.text(self.lang);
+            let label = crate::filepick::title().text(self.lang);
             let button = crate::social::sheet::button(
                 c,
                 self.fonts,

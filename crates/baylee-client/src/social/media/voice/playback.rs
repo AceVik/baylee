@@ -218,7 +218,7 @@ fn beside(host: Res<SocialHost>, settings: Option<ResMut<crate::settings::Client
     let files = &host.files;
     let left = if files.page.recording.is_some() {
         0.
-    } else if files.voice.request.is_some() {
+    } else if files.voice.request.is_some() || files.screening() {
         0.2
     } else {
         1.

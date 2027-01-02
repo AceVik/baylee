@@ -213,6 +213,8 @@ path = "src/main.rs"
 # Pictures between players, made and read on the device (`social/media/pictures.rs`),
 # and the colours of a wider screen brought into everybody's.
 baylee-avif = { workspace = true, features = ["encode"] }
+# Videos between players, in a process of their own (`social/media/video.rs`).
+baylee-video.workspace = true
 moxcms = "0.8"
 baylee-account = { workspace = true, features = ["client"] }
 baylee-quick.workspace = true

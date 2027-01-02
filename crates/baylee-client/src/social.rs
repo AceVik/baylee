@@ -52,7 +52,10 @@ pub mod friend_table;
 pub(crate) use crate::chatglass as glass;
 pub(crate) mod keys;
 pub(crate) mod media;
-pub use media::{FLAG as PICTURE_FLAG, helper_if_asked as picture_helper_if_asked};
+pub use media::{
+    FLAG as PICTURE_FLAG, VIDEO_FLAG, helper_if_asked as picture_helper_if_asked,
+    video_helper_if_asked,
+};
 pub(crate) mod menu;
 pub(crate) mod rows;
 mod share;

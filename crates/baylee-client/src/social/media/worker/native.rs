@@ -8,9 +8,10 @@ pub use apart::helper_if_asked;
 pub(in crate::social::media) use reel::{Reel, whole};
 
 use super::super::{
-    Media, Sealed, film_image,
+    Media, RgbaImage, Sealed, film_image, impression,
     pictures::{Cut, small},
     sized,
+    video::PLACE,
 };
 use super::{Arc, Done, Failure, Handle, Ordering, Result, State, Work, api, filepick};
 use crate::filepick::clipboard;
@@ -110,6 +111,7 @@ fn prepare(control: &Control, answer: filepick::Answer) -> Result {
     let file = match answer {
         filepick::Answer::Nothing => return Ok(Done::Nothing),
         filepick::Answer::Chosen(bytes) => Arc::new(bytes),
+        filepick::Answer::Video(path) => return Ok(Done::Film(path)),
         _ => return Err(Failure::Broken),
     };
     let (first, moves) =
@@ -140,14 +142,65 @@ fn seal(control: &Control, file: Arc<Vec<u8>>, cut: Cut) -> Result {
         .ok_or(Failure::Broken)
 }
 
-/// The copy a reporter shares: a recording as it came, and a picture as one
-/// that the reports' desk reads without a video decoder.
+/// Makes the part of a video that goes out, and seals it.
+fn film(control: &Control, path: &std::path::Path, part: (u32, u32)) -> Result {
+    let limit = most(api::Kind::Video);
+    let told = |share: u8| control.progress(share.into(), 100);
+    let made = baylee_video::apart::made(path.into(), part, limit, control.stop(), PLACE, told)
+        .ok_or(Failure::Broken)?;
+    let about = Description {
+        what: api::Kind::Video,
+        width: made.size.0,
+        height: made.size.1,
+        ms: made.ms,
+        frames: made.pictures,
+        preview: made.preview,
+    };
+    Sealed::new(about, &made.file)
+        .map(|s| Done::Sealed(Arc::new(s)))
+        .ok_or(Failure::Broken)
+}
+
+/// Pictures from all along a received video, each no larger than `side`.
+fn stills(
+    control: &Control,
+    plain: zeroize::Zeroizing<Vec<u8>>,
+    count: u32,
+    side: u32,
+) -> Vec<RgbaImage> {
+    let found =
+        baylee_video::apart::stills(move || Some(plain), (count, side), control.stop(), PLACE);
+    found
+        .into_iter()
+        .filter_map(|tile| RgbaImage::from_raw(tile.size.0, tile.size.1, tile.rgba))
+        .collect()
+}
+
+/// The copy a reporter shares: a recording as it came, and a picture or a
+/// video as pictures that the reports' desk reads without a video decoder.
 fn evidence(control: &Control, file: &Media, sealed: &[u8]) -> Option<zeroize::Zeroizing<Vec<u8>>> {
     let plain = file.open(sealed)?;
-    if file.description.what != api::Kind::Picture {
-        return Some(plain);
+    match file.description.what {
+        api::Kind::Voice => Some(plain),
+        api::Kind::Video => {
+            apart::sheet(&stills(control, plain, 16, 512)).map(zeroize::Zeroizing::new)
+        }
+        api::Kind::Picture => {
+            apart::shown(&file.description, plain, control.stop()).map(zeroize::Zeroizing::new)
+        }
     }
-    apart::shown(&file.description, plain, control.stop()).map(zeroize::Zeroizing::new)
+}
+
+/// What a received video is saved as, by its first bytes. Nothing else is
+/// written to the disk.
+fn container(film: &[u8]) -> Option<&'static str> {
+    if film.get(4..8) == Some(b"ftyp") {
+        Some("mp4")
+    } else if film.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]) {
+        Some("webm")
+    } else {
+        None
+    }
 }
 
 /// Fetches a file and makes what its line shows or plays.
@@ -162,6 +215,12 @@ fn download(control: &Control, link: &Link, file: &Media) -> Result {
         let samples = baylee_client_core::social::media::voice::decode(&plain, about.ms)
             .ok_or(Failure::Broken)?;
         return Ok(Done::Heard(Arc::new(bytes), samples));
+    }
+    if about.what == api::Kind::Video {
+        // Where nothing plays it, it can still be saved.
+        let first = stills(control, plain, 1, super::super::TILE).pop();
+        let tile = first.map_or_else(|| impression(&about.preview), |first| sized(&first));
+        return Ok(Done::Opened(Arc::new(bytes), tile));
     }
     let side = if about.frames > 1 {
         small((about.width, about.height))
@@ -192,7 +251,7 @@ fn run(control: &Control, link: &Link, work: Work) -> Result {
             _ => Err(Failure::Refused),
         },
         Work::Pick(answer) => prepare(control, answer),
-        Work::Drop(path) => prepare(control, filepick::read(&path, filepick::Kind::Chat.most())),
+        Work::Drop(path) => prepare(control, filepick::chosen(&path, filepick::Kind::Chat)),
         Work::Paste => prepare(control, clipboard::paste()),
         Work::Copy(image) => clipboard::copy(&image)
             .then_some(Done::Exported)
@@ -206,14 +265,18 @@ fn run(control: &Control, link: &Link, work: Work) -> Result {
             std::io::Write::flush(&mut writer).map_err(|_| Failure::Broken)?;
             Ok(Done::Exported)
         }
-        Work::Keep(media, cipher, path) => {
+        Work::Keep(media, cipher, mut path) => {
             let film = media.open(cipher.as_slice()).ok_or(Failure::Broken)?;
+            if media.description.what == api::Kind::Video {
+                path.set_extension(container(&film).ok_or(Failure::Broken)?);
+            }
             std::fs::File::create_new(path)
                 .and_then(|mut file| std::io::Write::write_all(&mut file, &film))
                 .map_err(|_| Failure::Broken)?;
             Ok(Done::Exported)
         }
         Work::Seal(file, cut) => seal(control, file, cut),
+        Work::Film(path, part) => film(control, &path, part),
         Work::Voice(samples) => {
             let (d, bytes) = baylee_client_core::social::media::voice::encode(&samples)
                 .ok_or(Failure::Broken)?;

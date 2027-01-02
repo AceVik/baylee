@@ -1,0 +1,11 @@
+MediaPick = Image ou vidéo
+VideoMessage = Vidéo
+VideoPause = Pause
+VideoMute = Couper le son
+VideoUnmute = Activer le son
+VideoSeek = Se déplacer dans la vidéo
+VideoPart = Choisis la partie à envoyer, une minute au maximum.
+VideoUnplayable = Cette vidéo ne peut pas être lue sur cet appareil. Tu peux quand même l’enregistrer.
+VideoWithout = Joindre des images de la vidéo déchiffrée ? Non
+VideoWith = Joindre des images de la vidéo déchiffrée ? Oui
+VideoEvidenceFailed = Signalement envoyé sans les images. Impossible de les joindre.

@@ -13,7 +13,7 @@ mod playback;
 mod view;
 pub(super) use playback::Player;
 pub(in crate::social) use view::icon;
-pub(super) use view::{Locator, row, still, time};
+pub(super) use view::{Locator, duration, row, still, time};
 
 // PLATFORM-TODO(browser, ios): no microphone until the page and iOS can ask for capture.
 #[cfg_attr(

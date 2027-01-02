@@ -71,8 +71,12 @@ fn what_is_no_video_breaks_off() {
 }
 
 #[test]
-fn a_poster_is_the_first_picture_as_pixels() {
-    let tile = poster(|| Some(file()), 64, || false, Thread).unwrap();
+fn stills_come_from_all_along_as_pixels() {
+    let found = stills(|| Some(file()), (4, 64), || false, Thread);
+    assert_eq!(found.iter().map(|t| t.at).collect::<Vec<_>>(), [0, 1, 2, 3]);
+    // The pattern moves, so they are four different ones.
+    assert!(found.windows(2).all(|two| two[0].rgba != two[1].rgba));
+    let tile = &found[0];
     assert_eq!((tile.size, tile.rgba.len()), ((64, 48), 64 * 48 * 4));
     // The pattern's first column is red and its last is blue and green.
     let at = |x: usize| &tile.rgba[(40 * 64 + x) * 4..][..4];
@@ -124,8 +128,8 @@ fn a_chosen_file_becomes_a_message() {
         assert!(system && made.size == (128, 96) && made.preview.len() == PREVIEW);
         assert!((500..=640).contains(&made.ms), "{}", made.ms);
         assert!(shares.is_sorted());
-        let tile = poster(move || Some(made.file), 64, || false, Thread);
-        assert!(tile.is_some());
+        let tile = stills(move || Some(made.file), (1, 64), || false, Thread);
+        assert_eq!(tile.len(), 1);
     }
     let _ = std::fs::remove_file(path);
 }

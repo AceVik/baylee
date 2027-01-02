@@ -1,0 +1,11 @@
+MediaPick = 画像または動画
+VideoMessage = 動画
+VideoPause = 一時停止
+VideoMute = ミュート
+VideoUnmute = ミュート解除
+VideoSeek = 動画内を移動
+VideoPart = 送信する部分を選択してください（1分まで）。
+VideoUnplayable = この動画はこの端末では再生できません。保存はできます。
+VideoWithout = 復号した動画の画像を送りますか？ いいえ
+VideoWith = 復号した動画の画像を送りますか？ はい
+VideoEvidenceFailed = 報告を送信しました。画像は送信できませんでした。

@@ -5,18 +5,22 @@ use super::{
     pictures::Cut,
     worker::{Done, Flight, Work},
 };
-use std::{sync::Arc, time::Duration};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 use web_time::Instant;
 
 /// How long a picture stands as it is before it is made. Turning it twice is
 /// not two pictures.
 const SETTLED: Duration = Duration::from_millis(400);
+/// The same for a video, which takes longer and is looked at first.
+const FILMED: Duration = Duration::from_millis(1200);
 
 /// What would go out.
 #[derive(Clone)]
 pub(super) enum What {
     Picture(Arc<Vec<u8>>, Cut),
     Voice(Arc<Vec<i16>>),
+    /// A part of a video.
+    Video(Arc<PathBuf>, (u32, u32)),
 }
 
 impl What {
@@ -24,6 +28,9 @@ impl What {
     pub fn of(page: &Page) -> Option<Self> {
         if let Some(samples) = &page.samples {
             return Some(Self::Voice(samples.clone()));
+        }
+        if let Some(clip) = &page.clip {
+            return Some(Self::Video(clip.path.clone(), clip.part()?));
         }
         let file = page.file.clone()?;
         Some(Self::Picture(file, page.edit.cut()))
@@ -35,6 +42,9 @@ impl What {
                 Arc::ptr_eq(file, other) && cut == as_well
             }
             (Self::Voice(samples), Self::Voice(other)) => Arc::ptr_eq(samples, other),
+            (Self::Video(file, part), Self::Video(other, as_well)) => {
+                Arc::ptr_eq(file, other) && part == as_well
+            }
             _ => false,
         }
     }
@@ -43,6 +53,7 @@ impl What {
         match self {
             Self::Picture(file, cut) => Work::Seal(file, cut),
             Self::Voice(samples) => Work::Voice(samples),
+            Self::Video(file, part) => Work::Film(file, part),
         }
     }
 }
@@ -96,8 +107,12 @@ impl Ahead {
     /// One look at it: `start` begins with it once it has stood long enough,
     /// and what was begun is taken in.
     fn step(&mut self, now: Instant, start: impl FnOnce(Work) -> Option<Flight>) {
+        let settled = match self.what {
+            What::Video(..) => FILMED,
+            _ => SETTLED,
+        };
         match &self.state {
-            State::Standing if now.duration_since(self.since) >= SETTLED => {
+            State::Standing if now.duration_since(self.since) >= settled => {
                 if let Some(flight) = start(self.what.clone().work()) {
                     self.state = State::Making(flight);
                 }

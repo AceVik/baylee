@@ -235,34 +235,51 @@ fn preview(output: &mut impl Write, bytes: &[u8]) -> Option<()> {
     }
 }
 
+/// The longer side of a copy for a report.
+const SIDE: u32 = 2048;
+
+/// How many of `shown` pictures stand side by side.
+fn columns(shown: usize) -> Option<u32> {
+    (1..=4u32).find(|n| (n * n) as usize >= shown)
+}
+
 /// All of a still, or up to sixteen frames of a film side by side, so that
-/// nothing hides in the middle of it. What can be seen through stands on grey.
+/// nothing hides in the middle of it.
 fn exhibit(bytes: Vec<u8>, picture: Picture) -> Option<Vec<u8>> {
-    const SIDE: u32 = 2048;
     let (size, frames) = (picture.plan.size, picture.plan.times.len());
     let shown = frames.min(16);
-    let wide = (1..=4u32).find(|n| (n * n) as usize >= shown)?;
-    let high = u32::try_from(shown).ok()?.div_ceil(wide);
-    let cell = within(size, SIDE / wide);
-    let mut sheet = RgbImage::from_pixel(cell.0 * wide, cell.1 * high, Rgb([128; 3]));
+    let cell = within(size, SIDE / columns(shown)?);
     let mut film = Film::open(bytes, picture, source::threads()).ok()?;
     let mut rgba = Vec::new();
-    let mut next = 0;
+    let mut tiles = Vec::new();
     for at in 0..frames {
         film.next(&mut rgba).ok()?;
         // From the first to the last, evenly.
-        if at != next * (frames - 1) / (shown - 1).max(1) {
-            continue;
+        if at == tiles.len() * (frames - 1) / (shown - 1).max(1) {
+            let whole = RgbaImage::from_raw(size.0, size.1, std::mem::take(&mut rgba))?;
+            tiles.push(source::resized(whole, cell));
         }
-        let place = u32::try_from(next).ok()?;
+    }
+    sheet(&tiles)
+}
+
+/// Pictures of one size side by side as a JPEG. What can be seen through
+/// stands on grey.
+pub(super) fn sheet(tiles: &[RgbaImage]) -> Option<Vec<u8>> {
+    let cell = tiles.first()?.dimensions();
+    let wide = columns(tiles.len())?;
+    let high = u32::try_from(tiles.len()).ok()?.div_ceil(wide);
+    let mut sheet = RgbImage::from_pixel(cell.0 * wide, cell.1 * high, Rgb([128; 3]));
+    for (place, tile) in (0..).zip(tiles) {
+        if tile.dimensions() != cell {
+            return None;
+        }
         let (left, top) = (place % wide * cell.0, place / wide * cell.1);
-        let whole = RgbaImage::from_raw(size.0, size.1, std::mem::take(&mut rgba))?;
-        for (x, y, p) in source::resized(whole, cell).enumerate_pixels() {
+        for (x, y, p) in tile.enumerate_pixels() {
             let a = u32::from(p[3]);
             let over = |c: u8| ((u32::from(c) * a + 128 * (255 - a) + 127) / 255) as u8;
             sheet.put_pixel(left + x, top + y, Rgb([over(p[0]), over(p[1]), over(p[2])]));
         }
-        next += 1;
     }
     for quality in [88, 70, 50] {
         let mut out = Vec::new();

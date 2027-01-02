@@ -9,7 +9,7 @@ pub(crate) fn paste() -> Answer {
         .and_then(|mut c| c.get().file_list().ok())
         .and_then(|files| files.into_iter().next())
     {
-        return crate::filepick::read(&path, crate::filepick::Kind::Chat.most());
+        return crate::filepick::chosen(&path, crate::filepick::Kind::Chat);
     }
     platform::read().map_or(Answer::Nothing, Answer::Chosen)
 }

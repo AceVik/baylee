@@ -1,0 +1,11 @@
+MediaPick = 图片或视频
+VideoMessage = 视频
+VideoPause = 暂停
+VideoMute = 静音
+VideoUnmute = 取消静音
+VideoSeek = 在视频中跳转
+VideoPart = 选择要发送的片段，最长一分钟。
+VideoUnplayable = 此设备无法播放该视频，但你仍可以保存它。
+VideoWithout = 附上解密后视频中的画面？否
+VideoWith = 附上解密后视频中的画面？是
+VideoEvidenceFailed = 举报已发送，画面未能附上。

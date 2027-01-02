@@ -1,8 +1,9 @@
 //! Files in the conversation, and the sheet a picture goes out from.
 use super::{
-    ChatUi, Failure, Files, Lang, LineKey, P, Policy, Press, Social, SocialHost, Transfer, api,
+    ChatUi, Failure, Files, Lang, LineKey, Media, P, Policy, Press, Social, SocialHost, Transfer,
+    api,
     edit::{Change, count},
-    line, stage,
+    line, stage, video, voice,
 };
 use crate::{
     ambience::Feel,
@@ -16,6 +17,7 @@ use crate::{
     },
     ui_button::UiButton,
 };
+use baylee_client_core::sizewords::size;
 use bevy::{
     prelude::*,
     ui::{CalculatedClip, UiGlobalTransform},
@@ -33,6 +35,10 @@ pub(super) enum Progress {
     Words,
     Bar,
 }
+
+/// How much of a line's video has come.
+#[derive(Component)]
+pub(super) struct Coming(LineKey);
 
 /// How a control stands out from what it lies on.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -304,6 +310,110 @@ pub(super) fn fitted(w: u32, h: u32) -> Vec2 {
     size * (most / size).min_element().min(1.)
 }
 
+/// A few words in the lower left corner of a picture, `up` over its foot.
+pub(super) fn badge(c: &mut Commands, fonts: &UiFonts, words: String, up: f32) -> Entity {
+    c.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: zpx(6.),
+            bottom: zpx(up),
+            padding: UiRect::axes(zpx(7.), zpx(2.)),
+            border_radius: BorderRadius::MAX,
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0., 0., 0., 0.6)),
+        Pickable::IGNORE,
+        children![(
+            Text::new(words),
+            tf(fonts, z(11.)),
+            TextColor(tokens::INK),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        )],
+    ))
+    .id()
+}
+
+/// A video comes by itself while it is no larger than this. Any other waits
+/// until somebody wants to see it.
+const LIGHT: u32 = 8 << 20;
+
+/// What lies over a video's picture: how long it is, and the way to see it.
+/// The press belongs to the whole picture.
+fn film(
+    c: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    picture: Entity,
+    (file, key): (&Media, &LineKey),
+    (here, coming): (bool, bool),
+) {
+    let long = voice::duration(file.description.ms);
+    let words = if here {
+        long
+    } else {
+        format!("{long}  ·  {}", size(lang, file.len.into()))
+    };
+    let badge = badge(c, fonts, words, 6.);
+    c.entity(picture).add_child(badge);
+    let over = if coming {
+        let turning = spinner(c, z(26.));
+        let share = c
+            .spawn((
+                Coming(key.clone()),
+                Text::default(),
+                tf_bold(fonts, z(11.)),
+                TextColor(tokens::INK),
+                Pickable::IGNORE,
+            ))
+            .id();
+        group(
+            c,
+            &[turning, share],
+            Node {
+                position_type: PositionType::Absolute,
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: zpx(4.),
+                ..default()
+            },
+        )
+    } else {
+        c.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                width: zpx(46.),
+                height: zpx(46.),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                // The triangle's weight lies left of its middle.
+                padding: UiRect::left(zpx(3.)),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0., 0., 0., 0.58)),
+            Pickable::IGNORE,
+            children![(
+                Text::new(glyph::PLAY),
+                icon_tf(fonts, z(17.)),
+                TextColor(tokens::INK),
+                Pickable::IGNORE,
+            )],
+        ))
+        .id()
+    };
+    c.entity(picture).add_child(over);
+    if !coming {
+        let press = if here {
+            Press::Full(key.clone())
+        } else {
+            Press::Show(key.clone(), false)
+        };
+        let tip = hint_bundle(P::VoicePlay.text(lang));
+        c.entity(picture).insert((UiButton, press, tip));
+    }
+}
+
 /// A frame of at least a finger's size with the picture in its middle.
 pub(super) fn tile(c: &mut Commands, image: Handle<Image>, size: Vec2) -> Entity {
     let picture = c
@@ -349,7 +459,7 @@ fn last_waiting(m: &Social, files: &Files, key: &LineKey, sender: &str) -> bool 
         .find(|l| {
             line(m, &l.key).is_some_and(|(file, from)| {
                 from == sender
-                    && file.description.what == api::Kind::Picture
+                    && file.description.what != api::Kind::Voice
                     && !files.gone.contains(&file.id)
                     && !files.failed.contains_key(&l.key)
                     && !files.once.contains(&l.key)
@@ -405,6 +515,7 @@ pub(super) fn refresh(
         }
         let prefs = &m.prefs().pictures;
         let sound = file.description.what == api::Kind::Voice;
+        let video = file.description.what == api::Kind::Video;
         let friend = m.contacts().is_friend(sender);
         // A recording comes when it is played, and a picture once the player
         // asked for it. What was let go of for others waits for a press too.
@@ -431,12 +542,12 @@ pub(super) fn refresh(
             && clip
                 .and_then(crate::shellkit::clip_bounds)
                 .is_none_or(|bounds| !bounds.intersect(rect).is_empty());
-        if looked_at && file.description.frames > 1 {
+        if looked_at && !video && file.description.frames > 1 {
             files.sees(key);
         }
         if ui.media_ready
             && looked_at
-            && (asked || !sound)
+            && (asked || !(sound || video && file.len > LIGHT))
             && let Some(bridge) = &host.central
         {
             files.read(&bridge.handle, key, file);
@@ -448,6 +559,8 @@ pub(super) fn refresh(
         c.entity(id).despawn_related::<Children>();
         let (mark, name) = if sound {
             (glyph::MICROPHONE, P::VoiceMessage)
+        } else if video {
+            (glyph::VIDEO, P::VideoMessage)
         } else {
             (glyph::IMAGE, P::MediaPicture)
         };
@@ -484,21 +597,22 @@ pub(super) fn refresh(
             continue;
         }
         if sound {
-            super::voice::row(&mut c, &fonts, lang, files, key, &file.description, own, id);
+            voice::row(&mut c, &fonts, lang, files, key, &file.description, own, id);
             continue;
         }
         let d = &file.description;
         let view = files.history.get(key).filter(|_| allowed);
         let image = view.map_or_else(
-            || {
-                let pixels = image::RgbImage::from_raw(4, 3, d.preview.clone()).unwrap_or_default();
-                images.add(Image::from_dynamic(pixels.into(), true, default()))
-            },
+            || images.add(super::impression(&d.preview)),
             |v| v.tile.clone(),
         );
         let picture = tile(&mut c, image, fitted(d.width, d.height));
         c.entity(id).add_child(picture);
-        if view.is_some() {
+        if video {
+            let coming = view.is_none() && allowed && (asked || file.len <= LIGHT);
+            let here = view.is_some();
+            film(&mut c, &fonts, lang, picture, (file, key), (here, coming));
+        } else if view.is_some() {
             c.entity(picture).insert((
                 UiButton,
                 Press::Full(key.clone()),
@@ -523,28 +637,28 @@ pub(super) fn refresh(
                 .entry::<Node>()
                 .and_modify(|mut n| n.position_type = PositionType::Absolute);
             c.entity(picture).add_child(show);
-            if always {
-                let always = c
-                    .spawn((
-                        UiButton,
-                        Press::Show(key.clone(), true),
-                        Node {
-                            max_width: percent(100),
-                            min_height: zoom::least(),
-                            align_items: AlignItems::Center,
-                            ..default()
-                        },
-                        children![(
-                            Text::new(P::MediaAlways.text(lang)),
-                            tf(&fonts, z(12.)),
-                            TextColor(tokens::ACCENT),
-                            Underline,
-                            Pickable::IGNORE,
-                        )],
-                    ))
-                    .id();
-                c.entity(id).add_child(always);
-            }
+        }
+        if always {
+            let always = c
+                .spawn((
+                    UiButton,
+                    Press::Show(key.clone(), true),
+                    Node {
+                        max_width: percent(100),
+                        min_height: zoom::least(),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    children![(
+                        Text::new(P::MediaAlways.text(lang)),
+                        tf(&fonts, z(12.)),
+                        TextColor(tokens::ACCENT),
+                        Underline,
+                        Pickable::IGNORE,
+                    )],
+                ))
+                .id();
+            c.entity(id).add_child(always);
         }
     }
 }
@@ -554,7 +668,21 @@ pub(super) fn progress(
     host: Res<SocialHost>,
     settings: Option<Res<crate::settings::ClientSettings>>,
     mut marks: Query<(&Progress, Option<&mut Text>, &mut Node)>,
+    mut coming: Query<(&Coming, &mut Text), Without<Progress>>,
 ) {
+    for (line, mut text) in &mut coming {
+        let flight = host.files.reads.get(&line.0);
+        let (come, all) = flight.map_or((0, 0), super::Flight::progress);
+        let share = u64::from(come) * 100 / u64::from(all.max(1));
+        let words = if all == 0 {
+            String::new()
+        } else {
+            format!("{share} %")
+        };
+        if text.0 != words {
+            text.0 = words;
+        }
+    }
     if marks.is_empty() {
         return;
     }
@@ -637,6 +765,8 @@ impl Files {
             P::MediaCrop
         } else if p.sound {
             P::VoiceMessage
+        } else if p.film {
+            P::VideoMessage
         } else {
             P::MediaPicture
         }
@@ -652,6 +782,8 @@ impl Files {
             glyph::TRASH
         } else if p.crop {
             glyph::CROP
+        } else if p.film {
+            glyph::VIDEO
         } else {
             glyph::IMAGE
         }
@@ -667,6 +799,7 @@ impl Files {
         let p = &self.page;
         self.task.is_some()
             || p.picking
+            || p.clip.as_ref().is_some_and(video::part::Clip::waits)
             || matches!(p.transfer, Transfer::Sealing(_) | Transfer::Sending(..))
     }
 
@@ -675,6 +808,7 @@ impl Files {
         let p = &self.page;
         match p.transfer {
             Transfer::Failed(Failure::Evidence) if p.sound => Some(P::VoiceEvidenceFailed),
+            Transfer::Failed(Failure::Evidence) if p.film => Some(P::VideoEvidenceFailed),
             Transfer::Failed(error) => Some(reason(error)),
             _ if p.refused => Some(P::VoiceRefused),
             _ => p.notice,
@@ -687,7 +821,7 @@ impl Files {
         match p.transfer {
             _ if p.target.is_none()
                 || self.waits()
-                || (p.source.is_none() && p.samples.is_none()) =>
+                || (p.source.is_none() && p.samples.is_none() && p.clip.is_none()) =>
             {
                 None
             }
@@ -755,7 +889,7 @@ impl Files {
         let answers = group(c, &answers, flow(JustifyContent::FlexEnd, 1.));
         if phone && page.image.is_some() {
             // The picture has the height, and what is done with it a column.
-            let stage = stage::build(c, page, vh(66.));
+            let stage = self.staged(c, fonts, lang, (vh(66.), vh(44.)));
             c.entity(stage).entry::<Node>().and_modify(|mut n| {
                 n.width = Val::Auto;
                 n.flex_grow = 1.;
@@ -787,7 +921,7 @@ impl Files {
             return;
         }
         if page.image.is_some() {
-            kids.push(stage::build(c, page, zpx(380.)));
+            kids.push(self.staged(c, fonts, lang, (zpx(380.), zpx(330.))));
         }
         kids.append(&mut side);
         kids.push(group(
@@ -805,9 +939,25 @@ impl Files {
         ));
     }
 
+    /// The stage, so high for a picture and for a video, which has its strip
+    /// under it.
+    fn staged(
+        &self,
+        c: &mut Commands,
+        fonts: &UiFonts,
+        lang: Lang,
+        (picture, film): (Val, Val),
+    ) -> Entity {
+        if self.page.clip.is_some() {
+            video::part::build(c, fonts, lang, &self.page, film)
+        } else {
+            stage::build(c, &self.page, picture)
+        }
+    }
+
     /// The picture can still be turned and cropped.
     fn editing(&self) -> bool {
-        self.page.image.is_some() && !self.waits()
+        self.page.image.is_some() && !self.page.film && !self.waits()
     }
 
     fn tools(&self, c: &mut Commands, fonts: &UiFonts, lang: Lang) -> Vec<Entity> {
@@ -1007,11 +1157,17 @@ impl Files {
     /// Whether the opened file goes with the report. It starts at no.
     fn consent(&self, c: &mut Commands, fonts: &UiFonts, lang: Lang) -> Entity {
         let page = &self.page;
-        let (mark, label) = match (page.share, page.sound) {
-            (true, true) => (glyph::CHECK, P::VoiceWith),
-            (true, false) => (glyph::CHECK, P::MediaWith),
-            (false, true) => (glyph::CLOSE, P::VoiceWithout),
-            (false, false) => (glyph::CLOSE, P::MediaWithout),
+        let (with, without) = if page.sound {
+            (P::VoiceWith, P::VoiceWithout)
+        } else if page.film {
+            (P::VideoWith, P::VideoWithout)
+        } else {
+            (P::MediaWith, P::MediaWithout)
+        };
+        let (mark, label) = if page.share {
+            (glyph::CHECK, with)
+        } else {
+            (glyph::CLOSE, without)
         };
         let id = action(
             c,

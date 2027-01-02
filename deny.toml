@@ -88,6 +88,7 @@ exceptions = [
     { crate = "symphonia-codec-aac", allow = ["MPL-2.0"] },
     { crate = "symphonia-common", allow = ["MPL-2.0"] },
     { crate = "symphonia-core", allow = ["MPL-2.0"] },
+    { crate = "symphonia-metadata", allow = ["MPL-2.0"] },
     { crate = "central-funding@0.1.0", allow = ["LicenseRef-Baylee-Central-Source-Available-1.2"] },
     { crate = "central-identity@0.1.0", allow = ["LicenseRef-Baylee-Central-Source-Available-1.2"] },
     { crate = "central-mail@0.1.0", allow = ["LicenseRef-Baylee-Central-Source-Available-1.2"] },

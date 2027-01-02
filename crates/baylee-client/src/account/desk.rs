@@ -657,7 +657,9 @@ fn tend(
         match answer {
             Answer::Chosen(bytes) => state.account.read_file(bytes),
             Answer::TooLarge => say(&mut state, Phrase::PictureTooLarge, true),
-            Answer::Unreadable => say(&mut state, Phrase::PictureNoPicture, true),
+            Answer::Unreadable | Answer::Video(_) => {
+                say(&mut state, Phrase::PictureNoPicture, true);
+            }
             Answer::NoDialog => say(&mut state, Phrase::PictureNoDialog, true),
             Answer::Nothing => {}
         }

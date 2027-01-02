@@ -340,6 +340,14 @@ pub const LAYERS: char = '\u{f5fd}';
 pub const GLOBE: char = '\u{f0ac}';
 /// Record a voice message.
 pub const MICROPHONE: char = '\u{f130}';
+/// Hold what is being played.
+pub const PAUSE: char = '\u{f04c}';
+/// It is heard.
+pub const SPEAKER: char = '\u{f028}';
+/// It plays without its sound.
+pub const SILENCED: char = '\u{f6a9}';
+/// A video.
+pub const VIDEO: char = '\u{f03d}';
 /// Stop what is being recorded or played.
 pub const STOP: char = '\u{f04d}';
 /// Take a part of a picture.

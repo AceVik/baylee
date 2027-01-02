@@ -411,7 +411,7 @@ fn chosen(state: &mut ResMut<LobbyState>, scrolled: &mut Scrolled, answer: Answe
     match answer {
         Answer::Chosen(bytes) => builder.import_file(file_text(&bytes).as_deref()),
         Answer::TooLarge => builder.import_too_large(),
-        Answer::Unreadable => builder.import_file(None),
+        Answer::Unreadable | Answer::Video(_) => builder.import_file(None),
         Answer::Nothing => return,
         Answer::NoDialog => {
             state.lobby.tell_refusal(Phrase::ImportNoDialog, &[]);

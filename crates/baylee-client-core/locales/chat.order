@@ -528,6 +528,17 @@ VoiceWithout
 VoiceWith
 VoicePermission
 VoiceEvidenceFailed
+MediaPick
+VideoMessage
+VideoPause
+VideoMute
+VideoUnmute
+VideoSeek
+VideoPart
+VideoUnplayable
+VideoWithout
+VideoWith
+VideoEvidenceFailed
 FriendWatchHelp
 FriendWatchTwoHosts
 FriendWatchOlder

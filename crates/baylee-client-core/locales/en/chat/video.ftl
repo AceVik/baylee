@@ -1,0 +1,11 @@
+MediaPick = Picture or video
+VideoMessage = Video
+VideoPause = Pause
+VideoMute = Mute
+VideoUnmute = Sound on
+VideoSeek = Seek in the video
+VideoPart = Choose the part to send, up to one minute.
+VideoUnplayable = This video cannot be played on this device. You can still save it.
+VideoWithout = Include pictures from the decrypted video? No
+VideoWith = Include pictures from the decrypted video? Yes
+VideoEvidenceFailed = Report sent. The pictures could not be attached.

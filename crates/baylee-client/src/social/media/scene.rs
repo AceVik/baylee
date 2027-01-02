@@ -2,12 +2,13 @@
 //! or a file of this machine. Both take the whole way of a real one, through
 //! the encoder, the seal and the decoder.
 use super::{
-    ChatUi, ConvId, Failure, Files, LineKey, LobbyState, Opened, P, Page, Sealed, Sheet,
+    ChatUi, ConvId, Failure, Files, LineKey, LobbyState, Media, Opened, P, Page, Sealed, Sheet,
     SocialHost, Transfer, api,
     edit::{Change, Edit},
     film_image,
     pictures::small,
     sized,
+    video::PLACE,
     worker::{
         Reel,
         apart::{self, Order},
@@ -16,9 +17,10 @@ use super::{
 use crate::social::{now_ms, window};
 use baylee_client_core::social::media::voice as codec;
 use baylee_client_core::social::{
-    ChatView, Intent,
+    Body, ChatView, Intent,
     media::{Description, most},
 };
+use baylee_protocol::social::Person;
 use bevy::prelude::*;
 use image::{Rgba, RgbaImage};
 use std::sync::Arc;
@@ -90,6 +92,78 @@ fn landscape() -> RgbaImage {
     })
 }
 
+/// A video of this machine in the line, on the glass, or about to go out.
+fn video(
+    world: &mut World,
+    scene: &Scene,
+    conv: &ConvId,
+    key: &LineKey,
+) -> Option<(Files, Media, bool)> {
+    let path = scene.file.clone()?;
+    let mut files = Files::default();
+    if scene.chat_media == "video-sheet" {
+        // Nobody sees a line of it.
+        files.page.target = Some(conv.clone());
+        files.page.input = baylee_client_core::textbuf::TextBuffer::new(&scene.query);
+        files.clip(path);
+        return Some((files, Media::clone(&stand_in()?), true));
+    }
+    let limit = most(api::Kind::Video);
+    let part = (0, baylee_client_core::social::media::MAX_VIDEO_MS);
+    let made = baylee_video::apart::made(path, part, limit, || false, PLACE, |_| ())?;
+    let about = Description {
+        what: api::Kind::Video,
+        width: made.size.0,
+        height: made.size.1,
+        ms: made.ms,
+        frames: made.pictures,
+        preview: made.preview,
+    };
+    let sealed = Sealed::new(about, &made.file)?;
+    let media = sealed.stored(receipt())?;
+    if scene.chat_media == "video-waiting" {
+        return Some((files, media, false));
+    }
+    let first =
+        baylee_video::apart::stills(move || Some(made.file), (1, super::TILE), || false, PLACE)
+            .pop()?;
+    let first = RgbaImage::from_raw(first.size.0, first.size.1, first.rgba)?;
+    let tile = world
+        .get_resource_mut::<Assets<Image>>()?
+        .add(sized(&first));
+    files.once.insert(key.clone());
+    files.keep(
+        key.clone(),
+        Opened {
+            samples: None,
+            at: now_ms(),
+            tile,
+            cipher: Arc::new(sealed.bytes),
+        },
+    );
+    Some((files, media, false))
+}
+
+/// A file nobody opens, where only the sheet over it is looked at.
+fn stand_in() -> Option<Media> {
+    let about = Description {
+        what: api::Kind::Picture,
+        width: 4,
+        height: 3,
+        ms: 0,
+        frames: 1,
+        preview: vec![60; 36],
+    };
+    Sealed::new(about, b"picture")?.stored(receipt())
+}
+
+fn receipt() -> api::Stored {
+    api::Stored {
+        id: uuid::Uuid::now_v7().into_bytes(),
+        expires: 1,
+    }
+}
+
 #[allow(clippy::too_many_lines)] // One queued update builds both the history and its matching view.
 pub(crate) fn stage(body: &str, commands: &mut Commands) {
     let Ok(scene) = serde_json::from_str::<Scene>(body) else {
@@ -120,6 +194,18 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
             conv: conv.clone(),
             id: uuid::Uuid::now_v7().to_string(),
         };
+        if scene.chat_media.starts_with("video") {
+            let Some((files, media, sheet)) = video(world, &scene, &conv, &key) else {
+                return;
+            };
+            let words = if sheet { "" } else { scene.query.as_str() };
+            let Some(body) = media.body(P::VideoMessage.text(lang), words) else {
+                return;
+            };
+            let full = scene.chat_media == "video-full";
+            show(world, files, (conv, from, body, key), sheet, full);
+            return;
+        }
         let Some(file) = chosen(&scene) else { return };
         let Some((pixels, moves)) = apart::first(Order::Open, file.clone(), || false) else {
             return;
@@ -140,10 +226,7 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
         let Some(encoded) = Sealed::new(description.clone(), &bytes) else {
             return;
         };
-        let Some(media) = encoded.stored(api::Stored {
-            id: uuid::Uuid::now_v7().into_bytes(),
-            expires: 1,
-        }) else {
+        let Some(media) = encoded.stored(receipt()) else {
             return;
         };
         let seen = media.clone();
@@ -271,21 +354,45 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
             }
             _ => return,
         }
-        world.resource_scope(|world, mut host: Mut<SocialHost>| {
-            host.act(Intent::NoticeSeen);
-            if let Some(m) = host.machine.as_mut() {
-                m.file_seeded_body(&conv, &from, &body, now_ms(), &key.id);
-            }
-            host.files = files;
-            let mut ui = world.resource_mut::<ChatUi>();
-            ui.open = true;
-            ui.minimised = false;
-            ui.drawer = false;
-            window::select(&mut host, &mut ui, ChatView::With(conv));
-            ui.sheet = sheet;
-            host.files.tell(&mut ui);
-            ui.typing = false;
-            ui.follow = true;
-        });
+        show(
+            world,
+            files,
+            (conv, from, body, key),
+            sheet.is_some(),
+            false,
+        );
+    });
+}
+
+/// Puts the line into its conversation and the sheet over it, `full` with the
+/// line's own file.
+fn show(
+    world: &mut World,
+    files: Files,
+    (conv, from, body, key): (ConvId, Person, Body, LineKey),
+    sheet: bool,
+    full: bool,
+) {
+    world.resource_scope(|world, mut host: Mut<SocialHost>| {
+        host.act(Intent::NoticeSeen);
+        if let Some(m) = host.machine.as_mut() {
+            m.file_seeded_body(&conv, &from, &body, now_ms(), &key.id);
+        }
+        host.files = files;
+        let mut ui = world.resource_mut::<ChatUi>();
+        ui.open = true;
+        ui.minimised = false;
+        ui.drawer = false;
+        window::select(&mut host, &mut ui, ChatView::With(conv));
+        let host = &mut *host;
+        let opened = full
+            && host
+                .machine
+                .as_ref()
+                .is_some_and(|m| host.files.look_at(m, &key));
+        ui.sheet = (sheet || opened).then_some(Sheet::Media);
+        host.files.tell(&mut ui);
+        ui.typing = false;
+        ui.follow = true;
     });
 }

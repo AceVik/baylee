@@ -37,7 +37,7 @@ use crate::{
 };
 
 pub use serve::helper_if_asked;
-pub use show::{Picture, Show, look, made, poster};
+pub use show::{Picture, Show, look, made, stills};
 pub use side::Place;
 
 /// Starts this executable again as the process that reads videos.
@@ -93,9 +93,12 @@ pub enum Order {
         /// What its pictures have to fit into.
         room: (u32, u32),
     },
-    /// The first picture of a received one, whose bytes follow as well.
-    Poster {
-        /// Its longer side at most.
+    /// Pictures from all along a received one, whose bytes follow as well.
+    /// The first of them is its first.
+    Stills {
+        /// How many pictures.
+        count: u32,
+        /// Their longer side at most.
         side: u32,
     },
 }
@@ -107,13 +110,13 @@ impl Order {
             Self::Look { path, .. } | Self::Watch { path, .. } | Self::Make { path, .. } => {
                 Some(path)
             }
-            Self::Play { .. } | Self::Poster { .. } => None,
+            Self::Play { .. } | Self::Stills { .. } => None,
         }
     }
 
     /// Whether a file's bytes follow.
     const fn received(&self) -> bool {
-        matches!(self, Self::Play { .. } | Self::Poster { .. })
+        matches!(self, Self::Play { .. } | Self::Stills { .. })
     }
 }
 
@@ -142,7 +145,7 @@ pub struct Heard {
 /// A small picture of straight RGBA.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tile {
-    /// Which one of them, or none for a poster.
+    /// Which one of them.
     pub at: u32,
     /// How wide and high it is.
     pub size: (u32, u32),

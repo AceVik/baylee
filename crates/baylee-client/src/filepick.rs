@@ -20,6 +20,7 @@
 
 #![cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
 
+use baylee_client_core::social::ChatPhrase;
 use bevy::prelude::*;
 
 /// Whether this build can open the dialog.
@@ -36,19 +37,48 @@ const NOBODY: f64 = 0.4;
 pub(crate) enum Kind {
     /// The player's profile picture.
     Picture,
-    /// A private message. Only freshly encoded pixels leave the picker.
+    /// A private message, a picture or a video. Only what was coded anew
+    /// leaves the picker.
     Chat,
     /// A deck list to import.
     Deck,
 }
 
+/// What the chat's dialog is called: videos are only named where one can be
+/// chosen.
+pub(crate) const fn title() -> ChatPhrase {
+    if VIDEOS.is_empty() {
+        ChatPhrase::MediaPicture
+    } else {
+        ChatPhrase::MediaPick
+    }
+}
+
+/// The endings of the videos this system reads (`baylee_video::source`). Where
+/// there are none, no video can be chosen.
+///
+/// PLATFORM-TODO(android): Media3 would read them, and there is no reader.
+pub(crate) const VIDEOS: &[&str] = if cfg!(target_os = "macos") {
+    &["mp4", "mov", "m4v", "3gp"]
+} else if cfg!(target_os = "linux") {
+    &[
+        "mp4", "mov", "m4v", "webm", "mkv", "avi", "3gp", "mpg", "mpeg", "ts", "mts", "m2ts", "wmv",
+    ]
+} else {
+    &[]
+};
+
 impl Kind {
     /// The endings the dialog offers.
-    const fn endings(self) -> &'static [&'static str] {
+    fn endings(self) -> Vec<&'static str> {
         match self {
-            Self::Picture => &["png", "jpg", "jpeg", "webp"],
-            Self::Chat => &["png", "jpg", "jpeg", "webp", "gif", "avif", "apng"],
-            Self::Deck => &["txt", "dek", "dec", "csv", "json"],
+            Self::Picture => vec!["png", "jpg", "jpeg", "webp"],
+            Self::Chat => [
+                &["png", "jpg", "jpeg", "webp", "gif", "avif", "apng"],
+                VIDEOS,
+            ]
+            .concat(),
+            Self::Deck => vec!["txt", "dek", "dec", "csv", "json"],
         }
     }
 
@@ -67,6 +97,11 @@ impl Kind {
 pub(crate) enum Answer {
     /// This file's bytes.
     Chosen(Vec<u8>),
+    /// A video for the chat, by its ending. It is far too large to be read
+    /// here, and only the process that looks into it opens it.
+    // PLATFORM(browser): a page has no paths.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    Video(std::path::PathBuf),
     /// The dialog was closed.
     Nothing,
     /// It is larger than [`Kind::most`].
@@ -167,6 +202,21 @@ pub(crate) mod clipboard {
     }
 }
 
+/// A chosen, dropped or copied file: its bytes, or where it is.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub(crate) fn chosen(path: &std::path::Path, kind: Kind) -> Answer {
+    let ending = path.extension().and_then(|ending| ending.to_str());
+    let video = ending.is_some_and(|e| VIDEOS.iter().any(|known| e.eq_ignore_ascii_case(known)));
+    if kind == Kind::Chat && video {
+        // What is no file would be found out much later.
+        return match std::fs::canonicalize(path) {
+            Ok(path) if path.is_file() => Answer::Video(path),
+            _ => Answer::Unreadable,
+        };
+    }
+    read(path, kind.most())
+}
+
 /// Reads a file, never past `most` bytes: one that was chosen, and one that
 /// was dropped.
 pub(crate) fn read(path: &std::path::Path, most: u64) -> Answer {
@@ -241,17 +291,17 @@ mod dialog {
     #[derive(Default)]
     pub(super) struct Open(Option<(Kind, f64, Waiting)>);
 
-    async fn read(file: rfd::FileHandle, most: u64) -> Answer {
+    async fn read(file: rfd::FileHandle, kind: Kind) -> Answer {
         // PLATFORM(browser): a page is handed the bytes, never a path.
         #[cfg(not(target_arch = "wasm32"))]
         {
             let path = file.path().to_owned();
-            blocking::unblock(move || super::read(&path, most)).await
+            blocking::unblock(move || super::chosen(&path, kind)).await
         }
         #[cfg(target_arch = "wasm32")]
         {
             #[allow(clippy::cast_precision_loss)] // 25 MB at most
-            if file.inner().size() > most as f64 {
+            if file.inner().size() > kind.most() as f64 {
                 return Answer::TooLarge;
             }
             Answer::Chosen(file.read().await)
@@ -261,7 +311,7 @@ mod dialog {
     fn open(kind: Kind, title: &str, window: Option<&RawHandleWrapper>) -> Waiting {
         let mut dialog = rfd::AsyncFileDialog::new()
             .set_title(title)
-            .add_filter(title, kind.endings());
+            .add_filter(title, &kind.endings());
         // Windows would otherwise open it behind a full-screen window. macOS
         // finds the window itself, and the portal needs none.
         if cfg!(windows)
@@ -273,7 +323,7 @@ mod dialog {
             dialog = dialog.set_parent(&unsafe { window.get_handle() });
         }
         let chosen = dialog.pick_file();
-        Box::pin(async move { Some(read(chosen.await?, kind.most()).await) })
+        Box::pin(async move { Some(read(chosen.await?, kind).await) })
     }
 
     pub(super) fn run(
@@ -346,6 +396,32 @@ mod tests {
     }
 
     /// An answer waits for the screen that asked, and is taken once.
+    #[test]
+    fn a_video_stays_where_it_is() {
+        let dir = std::env::temp_dir().join(format!("baylee-pick-{}", uuid::Uuid::now_v7()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("Clip.MP4");
+        assert_eq!(chosen(&path, Kind::Picture), Answer::Unreadable);
+        std::fs::write(&path, b"film").unwrap();
+        let bytes = Answer::Chosen(b"film".to_vec());
+        assert_eq!(chosen(&path, Kind::Picture), bytes);
+        let expected = if VIDEOS.is_empty() {
+            bytes
+        } else {
+            Answer::Video(std::fs::canonicalize(&path).unwrap())
+        };
+        assert_eq!(chosen(&path, Kind::Chat), expected);
+        if !VIDEOS.is_empty() {
+            // A folder can be called like one.
+            std::fs::create_dir(dir.join("folder.mov")).unwrap();
+            assert_eq!(
+                chosen(&dir.join("folder.mov"), Kind::Chat),
+                Answer::Unreadable
+            );
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn an_answer_goes_to_whoever_asked() {
         let mut desk = Desk::default();

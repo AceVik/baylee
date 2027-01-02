@@ -1,0 +1,11 @@
+MediaPick = Imagem ou vídeo
+VideoMessage = Vídeo
+VideoPause = Pausar
+VideoMute = Silenciar
+VideoUnmute = Ativar som
+VideoSeek = Avançar ou voltar no vídeo
+VideoPart = Escolha a parte que deseja enviar, de até um minuto.
+VideoUnplayable = Não é possível reproduzir este vídeo neste dispositivo. Mesmo assim, você pode salvá-lo.
+VideoWithout = Anexar imagens do vídeo descriptografado? Não
+VideoWith = Anexar imagens do vídeo descriptografado? Sim
+VideoEvidenceFailed = Denúncia enviada. Não foi possível anexar as imagens.

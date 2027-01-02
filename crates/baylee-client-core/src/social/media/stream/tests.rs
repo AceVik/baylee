@@ -55,7 +55,9 @@ fn vector_and_padding_boundaries() {
     }
     assert_eq!(sealed_len(Kind::Voice, 31 * 65536), Some(2_032_131));
     assert_eq!(sealed_len(Kind::Voice, 31 * 65536 + 1), None);
-    assert_eq!(sealed_len(Kind::Video, 1), None);
+    assert_eq!(sealed_len(Kind::Video, 1023 * 65536), Some(67_059_715));
+    assert_eq!(sealed_len(Kind::Video, 1023 * 65536 + 1), None);
+    assert!(67_059_715 <= api::MAX_FILE);
 }
 
 #[test]
@@ -145,6 +147,42 @@ fn a_description_says_what_kind_of_picture_it_is() {
     ] {
         assert!(!wrong.valid(), "{wrong:?}");
     }
+}
+
+#[test]
+fn a_video_is_described_up_to_4k_and_a_minute() {
+    let video = |width, height, frames, ms| Description {
+        what: Kind::Video,
+        width,
+        height,
+        ms,
+        frames,
+        preview: vec![0; 36],
+    };
+    assert!(video(3840, 2160, 1800, 60_000).valid());
+    assert!(video(2160, 3840, 1, 1).valid() && video(426, 240, 31, 1000).valid());
+    for wrong in [
+        video(3841, 2160, 30, 1000),
+        video(3840, 2161, 30, 1000),
+        video(640, 31, 30, 1000),
+        video(640, 360, 0, 1000),
+        video(640, 360, 34, 1000),
+        video(640, 360, 30, 0),
+        video(640, 360, 30, 60_001),
+        video(0, 0, 30, 1000),
+        video(u32::MAX, 360, u32::MAX, u32::MAX),
+        Description {
+            preview: vec![0; 35],
+            ..video(640, 360, 30, 1000)
+        },
+    ] {
+        assert!(!wrong.valid(), "{wrong:?}");
+    }
+    // Larger than what Central holds ready unless it is told otherwise.
+    let long = vec![7; 20 << 20];
+    let sealed = Sealed::new(video(640, 360, 30, 1000), &long).unwrap();
+    let file = sealed.stored(receipt()).unwrap();
+    assert_eq!(**file.open(sealed.bytes.as_slice()).unwrap(), long);
 }
 
 #[test]

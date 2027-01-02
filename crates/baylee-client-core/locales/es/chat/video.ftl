@@ -1,0 +1,11 @@
+MediaPick = Imagen o vídeo
+VideoMessage = Vídeo
+VideoPause = Pausa
+VideoMute = Silenciar
+VideoUnmute = Activar sonido
+VideoSeek = Avanzar o retroceder en el vídeo
+VideoPart = Elige la parte que quieres enviar, de hasta un minuto.
+VideoUnplayable = Este vídeo no se puede reproducir en este dispositivo. Aun así, puedes guardarlo.
+VideoWithout = ¿Adjuntar imágenes del vídeo descifrado? No
+VideoWith = ¿Adjuntar imágenes del vídeo descifrado? Sí
+VideoEvidenceFailed = Se envió la denuncia, pero no se pudieron adjuntar las imágenes.

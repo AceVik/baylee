@@ -11,6 +11,7 @@ mod pictures;
 #[cfg(feature = "dev-control")]
 pub(crate) mod scene;
 mod stage;
+mod video;
 mod viewer;
 pub(super) mod voice;
 mod worker;
@@ -41,6 +42,7 @@ use worker::{Done, Flight, Reel, Work};
 pub(super) use away::place as place_away;
 pub(super) use draw::{caption, place};
 pub(super) use input::{Press, paste, question};
+pub use video::{VIDEO_FLAG, video_helper_if_asked};
 pub(super) use viewer::build as view;
 pub use worker::{FLAG, helper_if_asked};
 
@@ -71,6 +73,10 @@ pub(super) struct Files {
     history: BTreeMap<LineKey, Opened>,
     /// The films of the lines on the glass.
     reels: BTreeMap<LineKey, Reel>,
+    /// A video that is shown as soon as it is here.
+    opening: Option<LineKey>,
+    /// Videos play without their sound.
+    muted: bool,
     seen: BTreeSet<LineKey>,
     history_revision: Option<u64>,
     voice: voice::Player,
@@ -105,6 +111,11 @@ struct Page {
     source: Option<Arc<RgbaImage>>,
     /// It moves.
     moves: bool,
+    /// It is a video, with its sound.
+    film: bool,
+    video: Option<video::Video>,
+    /// The chosen one and the part of it that goes out.
+    clip: Option<video::part::Clip>,
     reel: Option<Reel>,
     image: Option<Handle<Image>>,
     /// The image is the page's alone, and frames may go into it.
@@ -168,6 +179,12 @@ fn line<'a>(m: &'a Social, key: &LineKey) -> Option<(&'a Media, &'a str)> {
 fn destination(m: &Social) -> Option<ConvId> {
     m.target_conv(m.composer().target())
         .filter(|conv| m.media_allowed(conv))
+}
+
+/// The twelve colours that stand in for a file until it is there.
+fn impression(preview: &[u8]) -> Image {
+    let pixels = image::RgbImage::from_raw(4, 3, preview.to_vec()).unwrap_or_default();
+    Image::from_dynamic(pixels.into(), true, default())
 }
 
 /// A picture with its halves, for the graphics memory alone: it is drawn far
@@ -316,6 +333,21 @@ impl Files {
         }
     }
 
+    /// The video somebody wanted to see is here, or will not be.
+    fn open_what_came(&mut self, m: &Social, ui: &mut ChatUi) {
+        let Some(key) = self.opening.clone() else {
+            return;
+        };
+        if self.history.contains_key(&key) {
+            self.opening = None;
+            if ui.sheet.is_none() && ui.shown() && self.look_at(m, &key) {
+                ui.sheet = Some(Sheet::Media);
+            }
+        } else if self.failed.contains_key(&key) || line(m, &key).is_none() {
+            self.opening = None;
+        }
+    }
+
     fn finish(
         &mut self,
         result: Result<Done, Failure>,
@@ -342,6 +374,10 @@ impl Files {
                 page.reel = moves.then(|| Reel::chosen(file.clone())).flatten();
                 page.file = Some(file);
                 page.transfer = Transfer::Prepared;
+                ui.sheet = Some(Sheet::Media);
+            }
+            Ok(Done::Film(path)) => {
+                self.clip(path);
                 ui.sheet = Some(Sheet::Media);
             }
             Ok(Done::Deleted) => {
@@ -488,6 +524,7 @@ fn tick(
         }
     }
     files.poll_reads(m, &mut images);
+    files.open_what_came(m, &mut ui);
     if let Some(whole) = files.page.sharp.as_mut().and_then(Beside::arrived) {
         files.page.sharp = None;
         if let Some((pixels, drawn)) = whole {
@@ -533,6 +570,7 @@ fn strangers(
 
 pub(super) fn install(app: &mut App) {
     voice::install(app);
+    video::install(app);
     app.add_message::<bevy::window::FileDragAndDrop>()
         .add_systems(
             Update,
@@ -543,7 +581,9 @@ pub(super) fn install(app: &mut App) {
                 input::drops,
                 stage::hold,
                 stage::lay,
-                viewer::look,
+                (video::bar::hold, video::part::hold, viewer::look).chain(),
+                video::play,
+                (video::bar::lay, video::bar::rest, video::part::lay).chain(),
                 viewer::lay,
                 draw::refresh,
                 film::play,

@@ -1,0 +1,11 @@
+MediaPick = 사진 또는 동영상
+VideoMessage = 동영상
+VideoPause = 일시정지
+VideoMute = 음소거
+VideoUnmute = 음소거 해제
+VideoSeek = 동영상 탐색
+VideoPart = 보낼 부분을 선택하세요. 최대 1분입니다.
+VideoUnplayable = 이 기기에서는 이 동영상을 재생할 수 없습니다. 저장은 할 수 있습니다.
+VideoWithout = 복호화한 동영상의 장면을 함께 보낼까요? 아니요
+VideoWith = 복호화한 동영상의 장면을 함께 보낼까요? 예
+VideoEvidenceFailed = 신고를 보냈지만 장면을 보내지 못했습니다.

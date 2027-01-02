@@ -210,7 +210,12 @@ impl Link {
         file: &api::Upload,
         bytes: &[u8],
     ) -> Result<api::Stored, Fault> {
-        if !api::Limits::default().allows(file) || u32::try_from(bytes.len()) != Ok(file.bytes) {
+        // What one installation allows is for it to say, this for the format.
+        let widest = api::Limits {
+            video_bytes: api::MAX_FILE,
+            ..api::Limits::default()
+        };
+        if !widest.allows(file) || u32::try_from(bytes.len()) != Ok(file.bytes) {
             return Err(Fault::Rejected);
         }
         let response = self.put(control, api::BINARY, &file.prefix(), bytes, 200)?;
@@ -271,11 +276,14 @@ impl Link {
         }
         let mut bytes = vec![0; usize::try_from(expected).map_err(|_| Fault::Rejected)?];
         let mut reader = response.body_mut().as_reader();
+        let mut come = 0;
         for block in bytes.chunks_mut(65536) {
             if control.cancelled() {
                 return Err(Fault::Cancelled);
             }
             reader.read_exact(block).map_err(|_| Fault::Lost)?;
+            come += u32::try_from(block.len()).unwrap_or_default();
+            control.progress(come, expected);
         }
         Ok(bytes)
     }

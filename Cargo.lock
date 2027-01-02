@@ -2020,6 +2020,7 @@ dependencies = [
  "baylee-seal",
  "baylee-tower-content",
  "baylee-update",
+ "baylee-video",
  "baylee-view",
  "baylee-worker",
  "baylee-world-client-core",

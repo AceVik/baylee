@@ -18,13 +18,16 @@ pub(super) enum Work {
     /// The chosen file, and what is kept of it.
     Seal(Arc<Vec<u8>>, Cut),
     Voice(Arc<Vec<i16>>),
+    /// A part of a video on the disk: where it begins and how long it is, in
+    /// milliseconds.
+    Film(Arc<std::path::PathBuf>, (u32, u32)),
     Upload(Arc<Sealed>, bool),
     Download(Media),
     Delete([u8; 16]),
     Report(Media, String, Option<Arc<Vec<u8>>>),
     Copy(Arc<RgbaImage>),
     Save(Arc<RgbaImage>, std::path::PathBuf),
-    /// A film as it came, from its sealed bytes.
+    /// A film or a video as it came, from its sealed bytes.
     Keep(Media, Arc<Vec<u8>>, std::path::PathBuf),
 }
 
@@ -33,6 +36,8 @@ pub(super) enum Done {
     /// The chosen file, its first frame and what is drawn of that, and
     /// whether there are more.
     Prepared(Arc<Vec<u8>>, RgbaImage, Image, bool),
+    /// The chosen file is a video, and here it is.
+    Film(std::path::PathBuf),
     Sealed(Arc<Sealed>),
     Stored(api::Stored),
     /// The sealed file and the line's small picture.

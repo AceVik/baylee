@@ -44,7 +44,8 @@ struct Laid {
 }
 
 fn laid(room: Vec2, page: &Page, rim: f32) -> Option<Laid> {
-    let size = page.source.as_ref().map(|_| page.size())?;
+    let known = page.source.is_some() || page.clip.as_ref().is_some_and(|clip| !clip.waits());
+    let size = known.then(|| page.size())?;
     let whole = Rect::from_corners(Vec2::ZERO, page.edit.room(size));
     let seen = page.edit.seen(size);
     let shown = if page.crop { whole } else { seen };
@@ -137,7 +138,8 @@ pub(super) fn build(c: &mut Commands, page: &Page, height: Val) -> Entity {
         .spawn((
             Part::Picture,
             ImageNode {
-                rect: (!page.crop).then(|| page.edit.source()),
+                // A video's stand-in is smaller than the video.
+                rect: (!page.crop && page.clip.is_none()).then(|| page.edit.source()),
                 ..ImageNode::new(image.clone())
             },
             at(rect(Part::Picture)),
@@ -146,6 +148,10 @@ pub(super) fn build(c: &mut Commands, page: &Page, height: Val) -> Entity {
         ))
         .id();
     c.entity(stage).add_child(picture);
+    if page.clip.is_some() {
+        let surface = super::video::surface(c, page.video.as_ref());
+        c.entity(picture).add_child(surface);
+    }
     if !page.crop {
         return stage;
     }

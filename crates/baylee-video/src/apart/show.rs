@@ -188,6 +188,15 @@ impl Show {
         due
     }
 
+    /// The next picture, whether it is time for it or not.
+    pub fn next(&self) -> Option<Picture> {
+        let next = self.shared.shelf().pictures.pop_front();
+        if next.is_some() {
+            self.shared.room.notify_all();
+        }
+        next
+    }
+
     /// Goes on from `ms`. Until the picture from there has come, there is none.
     pub fn seek(&self, ms: u32) {
         let mut shelf = self.shared.shelf();
@@ -330,21 +339,26 @@ pub fn look(
     )
 }
 
-/// The first picture of a received video.
-pub fn poster<F: AsRef<[u8]>>(
+/// Up to `count` pictures from all along a received video, the first of them
+/// its first. None if it cannot be read.
+pub fn stills<F: AsRef<[u8]>>(
     file: impl FnOnce() -> Option<F> + Send + 'static,
-    side: u32,
+    (count, side): (u32, u32),
     stop: impl Fn() -> bool + Send + 'static,
     place: Place,
-) -> Option<Tile> {
-    let mut first = None;
-    errand(Order::Poster { side }, file, stop, place, |answer| {
-        if let Answer::Tile(tile) = answer {
-            first = Some(tile);
+) -> Vec<Tile> {
+    let mut found = Vec::new();
+    let order = Order::Stills { count, side };
+    errand(order, file, stop, place, |answer| match answer {
+        Answer::Tile(tile)
+            if tile.at as usize == found.len() && tile.size.0.max(tile.size.1) <= side =>
+        {
+            found.push(tile);
+            found.len() < count as usize
         }
-        false
-    })?;
-    first.filter(|tile| tile.size.0.max(tile.size.1) <= side)
+        _ => false,
+    });
+    found
 }
 
 /// A part of a chosen file as a video to send, in at most `limit` bytes.

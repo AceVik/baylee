@@ -105,6 +105,10 @@ impl Parcel {
                 parcel.drawing = Some(Beside::start(async move |_| tile(&source, cut, moves)));
             }
         }
+        if let What::Video(_, (_, ms)) = &parcel.what {
+            parcel.ms = *ms;
+            parcel.tile = page.image.clone().unwrap_or_default();
+        }
         parcel
     }
 
@@ -144,6 +148,7 @@ impl Parcel {
         let word = match self.what {
             What::Voice(_) => P::VoiceMessage,
             What::Picture(..) => P::MediaPicture,
+            What::Video(..) => P::VideoMessage,
         };
         let body = media.body(word.text(lang), &self.words)?;
         Some((Intent::Share(self.target.clone(), body), id))
@@ -156,7 +161,7 @@ impl Parcel {
         Some(Opened {
             samples: match self.what {
                 What::Voice(samples) => Some(samples),
-                What::Picture(..) => None,
+                What::Picture(..) | What::Video(..) => None,
             },
             at: crate::social::now_ms(),
             cipher: Arc::new(bytes),
@@ -405,6 +410,10 @@ pub(super) fn lay(
                 n.right = zpx(6.);
             });
             c.entity(picture).add_children(&[veil, stop]);
+            if let What::Video(..) = p.what {
+                let badge = draw::badge(&mut c, &fonts, voice::duration(p.ms), 14.);
+                c.entity(picture).add_child(badge);
+            }
             if p.failed().is_none() {
                 let bar = bar(&mut c, p, 8.);
                 c.entity(picture).add_child(bar);

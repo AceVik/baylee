@@ -107,7 +107,7 @@ pub(super) fn serve(
             };
             finished(&path, order, &out)
         }
-        Order::Poster { side } => poster(&file, side, makers, &out),
+        Order::Stills { count, side } => stills(&file, (count, side), makers, &out),
         Order::Watch {
             path,
             from,
@@ -368,11 +368,23 @@ fn look(path: &Path, count: u32, high: u32, out: &Out<'_>) -> Option<()> {
     Some(())
 }
 
-/// The first picture of a received file.
-fn poster(file: &[u8], side: u32, makers: &[Maker], out: &Out<'_>) -> Option<()> {
+/// Pictures from all along a received file.
+fn stills(file: &[u8], (count, side): (u32, u32), makers: &[Maker], out: &Out<'_>) -> Option<()> {
     let movie = Movie::read(file, MOST_FILE).ok()?;
-    let (to, nv12) = first(&movie, side, makers)?;
-    tile(out, 0, to, &nv12)
+    let mut reader = Reader::open_by(&movie, makers).ok()?;
+    let to = within(reader.size(), (side, side));
+    let mut nv12 = Vec::new();
+    for at in 0..count {
+        if at > 0 {
+            let ms = u64::from(movie.ms) * u64::from(at) / u64::from(count);
+            reader.seek(u32::try_from(ms).ok()?).ok()?;
+        }
+        if reader.next(to, &mut nv12).ok()?.is_none() {
+            break;
+        }
+        tile(out, at, to, &nv12)?;
+    }
+    Some(())
 }
 
 fn first(movie: &Movie<'_>, side: u32, makers: &[Maker]) -> Option<((u32, u32), Vec<u8>)> {

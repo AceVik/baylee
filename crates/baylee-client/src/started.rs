@@ -53,6 +53,7 @@ pub fn for_something_else() -> bool {
     if baylee_client::portraits::helper::helper_if_asked()
         || baylee_client::cosmetic_frames::helper_if_asked()
         || baylee_client::social::picture_helper_if_asked()
+        || baylee_client::social::video_helper_if_asked()
     {
         return true;
     }

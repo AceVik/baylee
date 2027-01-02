@@ -13,13 +13,13 @@ const PREFIX: usize = 19;
 
 /// The most bytes of a file of this kind. One more full block would take the
 /// sealed file past the service's bound: 8 MiB for a picture, 2 MiB for a
-/// recording.
+/// recording, 64 MiB for a video.
 #[must_use]
 pub const fn most(what: Kind) -> u32 {
     match what {
         Kind::Picture => 127 * BLOCK,
         Kind::Voice => 31 * BLOCK,
-        Kind::Video => 0,
+        Kind::Video => 1023 * BLOCK,
     }
 }
 
@@ -156,7 +156,12 @@ impl Sealed {
             sha256: Sha256::digest(&bytes).into(),
             access: Sha256::digest(file.secret).into(),
         };
-        api::Limits::default().allows(&upload).then_some(Self {
+        // What one installation allows is for it to say, this for the format.
+        let widest = api::Limits {
+            video_bytes: api::MAX_FILE,
+            ..api::Limits::default()
+        };
+        widest.allows(&upload).then_some(Self {
             unavailable: std::sync::Mutex::default(),
             file,
             upload,

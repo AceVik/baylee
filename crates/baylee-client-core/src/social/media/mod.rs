@@ -52,6 +52,14 @@ pub const MAX_MOVING_SIDE: u32 = 1280;
 pub const MAX_MS: u32 = 60_000;
 /// The shortest one of its frames stands, on average.
 pub const MIN_FRAME_MS: u32 = 30;
+/// The longest video.
+pub const MAX_VIDEO_MS: u32 = 60_000;
+/// A video's sides at most, whichever of them is the longer one: 4K.
+pub const MAX_VIDEO: (u32, u32) = (3840, 2160);
+/// The shortest side a video may have.
+pub const MIN_VIDEO_SIDE: u32 = 32;
+/// Pictures of a video in a second. Two more may come from rounding.
+pub const MAX_VIDEO_RATE: u32 = 31;
 
 /// Dimensions and a tiny preview. Kind number 3 is reserved by Central.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -63,11 +71,12 @@ pub struct Description {
     pub width: u32,
     /// Pixel height.
     pub height: u32,
-    /// Duration, zero for a still picture.
+    /// Duration in milliseconds, zero for a still picture.
     pub ms: u32,
     /// Pictures that follow each other, one for a still, none for a sound.
     pub frames: u32,
-    /// Row-major RGB samples for a picture or the bars of a recording.
+    /// Row-major RGB samples for a picture or a video, or the bars of a
+    /// recording.
     pub preview: Vec<u8>,
 }
 
@@ -95,7 +104,15 @@ impl Description {
                     && (1..=voice::MAX_MS).contains(&self.ms)
                     && self.preview.len() == voice::BARS
             }
-            Kind::Video => false,
+            Kind::Video => {
+                let long = self.width.max(self.height);
+                let short = self.width.min(self.height);
+                long <= MAX_VIDEO.0
+                    && (MIN_VIDEO_SIDE..=MAX_VIDEO.1).contains(&short)
+                    && (1..=MAX_VIDEO_MS).contains(&self.ms)
+                    && (1..=(self.ms * MAX_VIDEO_RATE).div_ceil(1000) + 2).contains(&self.frames)
+                    && self.preview.len() == 36
+            }
         }
     }
 }

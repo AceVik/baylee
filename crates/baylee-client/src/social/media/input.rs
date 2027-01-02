@@ -1,8 +1,10 @@
 use super::{
-    ChatUi, Failure, Files, LineKey, LobbyState, P, Page, Policy, Sheet, SocialHost, Work,
+    ChatUi, Failure, Files, LineKey, LobbyState, Page, Policy, Sheet, SocialHost, Work,
     destination,
     edit::{Change, Edit},
-    filepick, line, viewer,
+    filepick, line,
+    video::{Act, Video},
+    viewer,
     worker::{Reel, whole},
 };
 use crate::{social::window, ui_button::Clicks};
@@ -32,6 +34,8 @@ pub(in crate::social) enum Press {
     Send,
     Save,
     Copy,
+    /// What the video on the glass does.
+    Act(super::video::Act),
     Delete,
     Report,
     Consent,
@@ -63,6 +67,7 @@ pub(in crate::social) fn question(
     host.files.page = Page {
         line: Some(key.clone()),
         sound: file.description.what == super::api::Kind::Voice,
+        film: file.description.what == super::api::Kind::Video,
         report,
         delete: !report,
         ..default()
@@ -169,7 +174,7 @@ pub(super) fn presses(
                 {
                     lobby.files.ask(
                         filepick::Kind::Chat,
-                        P::MediaPicture.text(lobby.lobby.lang()),
+                        filepick::title().text(lobby.lobby.lang()),
                     );
                 }
             }
@@ -192,9 +197,14 @@ pub(super) fn presses(
                         .retain(|tag| m.contacts().is_friend(tag));
                     window::save_prefs(&mut host, prefs.as_deref_mut(), chat);
                 }
-                host.files.want(&key);
+                let host = &mut *host;
+                host.files.watch(host.machine.as_ref(), &key);
             }
-            Press::Again(key) => host.files.want(&key),
+            Press::Again(key) => {
+                let host = &mut *host;
+                host.files.watch(host.machine.as_ref(), &key);
+            }
+            Press::Act(act) if ui.sheet == Some(Sheet::Media) => host.files.act(act),
             Press::Parcel(id, again) => host.files.parcel(id, again),
             Press::Full(key) => {
                 let host = &mut *host;
@@ -268,7 +278,16 @@ impl Files {
         self.bump();
     }
 
-    /// Open a picture of the conversation over the whole window.
+    /// The same for a line's file, and a video is shown once it is here.
+    fn watch(&mut self, m: Option<&super::Social>, key: &LineKey) {
+        self.want(key);
+        let file = m.and_then(|m| line(m, key));
+        if file.is_some_and(|(file, _)| file.description.what == super::api::Kind::Video) {
+            self.opening = Some(key.clone());
+        }
+    }
+
+    /// Open a picture or a video of the conversation over the whole window.
     pub(super) fn look_at(&mut self, m: &super::Social, key: &LineKey) -> bool {
         let Some(view) = self.history.get(key).filter(|v| v.samples.is_none()) else {
             return false;
@@ -278,10 +297,15 @@ impl Files {
         };
         let about = &media.description;
         let dims = (about.width, about.height);
-        let moves = about.frames > 1;
+        let film = about.what == super::api::Kind::Video;
+        let moves = !film && about.frames > 1;
         let (media, cipher) = (media.clone(), view.cipher.clone());
-        let (mut reel, mut sharp) = (None, None);
-        if moves {
+        let (mut reel, mut sharp, mut video) = (None, None, None);
+        if film {
+            self.voice.stop();
+            // More of it is asked for once it is known how large it stands.
+            video = Video::received(media, cipher, (1920, 1920));
+        } else if moves {
             reel = Reel::received(media, cipher, u32::MAX);
         } else {
             sharp = Some(Beside::start(async move |_| {
@@ -296,6 +320,8 @@ impl Files {
             edit: Edit::all(dims),
             image: Some(view.tile.clone()),
             moves,
+            film,
+            video,
             reel,
             sharp,
             room: self.page.room,
@@ -308,6 +334,20 @@ impl Files {
     /// A key that moves the picture or its frame instead of writing.
     pub(in crate::social) fn steer(&mut self, key: &Key, shift: bool) -> bool {
         let (crop, full) = (self.page.crop, self.full());
+        if full && self.page.film && !shift {
+            let act = match key {
+                Key::Space => Some(Act::Toggle),
+                Key::ArrowLeft => Some(Act::Jump(-5000)),
+                Key::ArrowRight => Some(Act::Jump(5000)),
+                Key::Character(c) if c.eq_ignore_ascii_case("m") => Some(Act::Mute),
+                Key::Character(c) if c.eq_ignore_ascii_case("k") => Some(Act::Toggle),
+                _ => None,
+            };
+            if let Some(act) = act {
+                self.act(act);
+                return true;
+            }
+        }
         let way = match key {
             Key::ArrowLeft => (-1, 0),
             Key::ArrowRight => (1, 0),
@@ -357,7 +397,7 @@ impl Files {
                 match (&p.source, dir) {
                     (Some(image), _) if *action == Press::Copy => Work::Copy(image.clone()),
                     (Some(image), Some(dir)) => Work::Save(image.clone(), dir.join(name("png"))),
-                    (None, Some(dir)) if p.moves && *action == Press::Save => {
+                    (None, Some(dir)) if (p.moves || p.film) && *action == Press::Save => {
                         let (Some((file, _)), Some(view)) = (line(m, key), self.history.get(key))
                         else {
                             return;
