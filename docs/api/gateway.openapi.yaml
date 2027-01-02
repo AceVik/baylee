@@ -16173,6 +16173,16 @@ components:
           minimum: 0
           maximum: 4294967295
           description: How many main-deck cards, counting copies, this build cannot play.
+        missing:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 0
+            maximum: 4294967295
+          description: >-
+            The first of those cards by `CardIndex`, each once, at most eight, the
+            commanders first; left out when there are none.
         updated_at:
           type: integer
           format: int64

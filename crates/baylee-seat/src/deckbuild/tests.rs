@@ -237,7 +237,7 @@ fn the_check_agrees_with_the_host_on_every_deck() {
             rows("U", &["56 Island", &stub_row], &[]),
             legal.clone(),
             false,
-            "is not fully scripted",
+            "1 card cannot be played yet: ",
         ),
         (
             "no card at all",

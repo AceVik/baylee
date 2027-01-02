@@ -445,8 +445,23 @@ pub fn house_deck(text: &str) -> Result<LoadedDeck, String> {
         }
     }
     let name = name.ok_or("no [deck:Name] header")?;
-    let deck = read_lines(&name, &main, &side, &commanders)?;
-    // The engine has to have the card, script or not.
+    measured_lines(&name, &main, &side, &commanders)
+}
+
+/// [`from_lines`] for a program that plays the same list again and again, not
+/// for a player's table: a card the engine has without a script is in it and
+/// does nothing. One the engine does not have at all is refused.
+///
+/// # Errors
+/// Returns the first malformed row, unresolvable card name or card the engine
+/// does not have.
+pub fn measured_lines(
+    name: &str,
+    cards: &[String],
+    sideboard: &[String],
+    commanders: &[String],
+) -> Result<LoadedDeck, String> {
+    let deck = read_lines(name, cards, sideboard, commanders)?;
     if let Some(card) = deck.cards().find(|card| by_index(card.index).is_none()) {
         let card = crate::known(card.index).map_or("?", CardDef::name);
         return Err(format!("unknown card: {card}"));

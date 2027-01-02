@@ -302,7 +302,7 @@ mod tests {
     fn a_row_names_the_card_it_waits_for() {
         for row in [
             "4 Chaos Orb",
-            "1 Chaos Orb (LEA) 236 foil",
+            "1 Chaos Orb (LEA) 236 *F*",
             "Chaos Orb",
             "2 Chaos Orb # lent to a friend",
         ] {
@@ -334,6 +334,6 @@ mod tests {
         assert_eq!((first.coverage, first.oracle_id.len()), ("partial", 36));
         let formats: Vec<_> = first.formats.iter().map(|sum| &*sum.format).collect();
         assert_eq!(formats, ["vintage", "commander"]);
-        assert_eq!(table.cards[2].coverage, "unimplemented");
+        assert_eq!(table.cards[2].coverage, "absent", "it has no file");
     }
 }

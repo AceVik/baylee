@@ -188,3 +188,22 @@ fn every_deck_that_ships_plays() {
     }
     assert!(waiting.is_empty(), "{waiting:#?}");
 }
+
+/// The trainer's lists hold a card without a script and none the engine lacks;
+/// a player's table takes neither.
+#[test]
+fn a_measured_list_may_hold_a_blank_card() {
+    let lists = |card: &str| {
+        let rows = [format!("4 {card}"), "36 Mountain".to_owned()];
+        (
+            crate::decks::measured_lines("A", &rows, &[], &[]).is_ok(),
+            crate::decks::from_lines("A", &rows, &[], &[]).is_ok(),
+        )
+    };
+    let blank = crate::all()
+        .find(|card| card.coverage == baylee_cards_dsl::Coverage::Unimplemented)
+        .expect("a card without a script");
+    assert_eq!(lists(blank.name()), (true, false));
+    assert_eq!(lists("Chaos Orb"), (false, false));
+    assert_eq!(lists("Lightning Bolt"), (true, true));
+}

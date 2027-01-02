@@ -92,7 +92,11 @@ fn a_deck_that_waits_is_repaired_instead_of_played() {
     let state = app.world().resource::<LobbyState>();
     let deck = state.lobby.builder();
     let orb = deck.slot_of("Chaos Orb").expect("a real card");
-    assert_eq!(deck.replacing().map(|open| open.slot()), Some(orb));
+    assert_eq!(
+        deck.replacing()
+            .map(baylee_client_core::deckbuilder::replace::Replacing::slot),
+        Some(orb)
+    );
 
     // One press takes every copy, and one brings them back.
     let stone = deck.slot_of("Mind Stone").expect("a real card");
